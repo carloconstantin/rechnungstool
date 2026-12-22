@@ -23,7 +23,7 @@ Das Repo enthält **keine Betriebsdaten**. Firma, Bank, Logo, Briefbogen, Leistu
 | `electron/files.js` | Dateizugriff ohne Electron (getestet), Pfade bleiben im Rechnungsordner |
 | `electron/mail.ps1` | E-Mail-Entwurf mit Anhang über Simple MAPI (wird als Ressource mitgeliefert) |
 | `test/` | Unit-Tests, Musterrechnung (fiktive Firma aus `test/fixtures/`), Validator, UI-Tests (Playwright) |
-| `.github/workflows/build.yml` | Tests → MSI auf Windows bauen → still installieren → Selbsttest → deinstallieren → Release |
+| `.github/workflows/build.yml` | Tests inkl. veraPDF → MSI auf Windows bauen → Upgrade von der letzten Version testen → still installieren → Selbsttest → deinstallieren → Release |
 
 ## Entwickeln
 

@@ -36,6 +36,8 @@ jobs:
       - name: E-Rechnung validieren (XSD, Schematron Factur-X + CEN, PDF/A-Grundregeln)
         env: { EN16931_DIR: '${{ runner.temp }}/en16931' }
         run: python test/validate.py out/Musterrechnung.pdf
+      - name: PDF/A-3b vollständig prüfen (veraPDF)
+        run: bash scripts/verapdf.sh out/Musterrechnung.pdf
       - name: Oberfläche testen (Browser-Modus, Ordner verschoben, Windows-Modus nachgebildet)
         run: |
           python test/ui/wizard_test.py
@@ -84,6 +86,38 @@ jobs:
           "create=$create" | Out-File -Append $env:GITHUB_OUTPUT
       - name: MSI bauen
         run: npm run dist
+      # Upgrade-Test: letzte ältere veröffentlichte Version installieren und
+      # Benutzerdaten anlegen; der nächste Schritt installiert die neue MSI darüber.
+      - name: Vorgängerversion installieren (Upgrade-Test)
+        id: prev
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          $cur = [version](Get-Content package.json | ConvertFrom-Json).version
+          $tags = gh release list --repo '${{ github.repository }}' --exclude-drafts --exclude-pre-releases --limit 50 --json tagName --jq '.[].tagName'
+          $prev = $tags | ForEach-Object { $_.TrimStart('v') } | Where-Object { ($_ -as [version]) -and ([version]$_ -lt $cur) } |
+            Sort-Object { [version]$_ } -Descending | Select-Object -First 1
+          if (-not $prev) { "Kein älteres Release als $cur – Upgrade-Test entfällt."; 'run=false' | Out-File -Append $env:GITHUB_OUTPUT; exit 0 }
+          "Vorgängerversion: $prev"
+          $dir = "$env:RUNNER_TEMP\prev"
+          gh release download "v$prev" --repo '${{ github.repository }}' --pattern '*.msi' --dir $dir
+          if ($LASTEXITCODE -ne 0) { throw "MSI von v$prev ließ sich nicht herunterladen" }
+          $msi = (Get-ChildItem "$dir\*.msi" | Select-Object -First 1).FullName
+          $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$env:RUNNER_TEMP\install-prev.log`"") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\install-prev.log" -Tail 60; throw "Installation von $prev fehlgeschlagen: $($p.ExitCode)" }
+          $e = @(Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -like 'Rechnungstool*')
+          if ($e.Count -ne 1 -or -not "$($e[0].DisplayVersion)".StartsWith($prev)) { throw "Vorgängerversion nicht richtig installiert: $($e.DisplayVersion -join ', ')" }
+          "Installiert: $($e[0].DisplayName) $($e[0].DisplayVersion)"
+          # Benutzerdaten wie beim echten Nutzer anlegen
+          $folder = "$env:RUNNER_TEMP\Rechnungen"
+          New-Item -ItemType Directory -Force "$folder\Daten", "$env:APPDATA\Rechnungstool", "$env:ProgramData\Rechnungstool" | Out-Null
+          @{ folder = $folder } | ConvertTo-Json | Set-Content -Encoding utf8 "$env:APPDATA\Rechnungstool\config.json"
+          '{"upgradeTest":true,"customers":[{"name":"Upgrade-Test"}]}' | Set-Content -Encoding utf8 "$folder\Daten\Rechnungsprogramm-Daten.json"
+          '{"upgradeTest":true}' | Set-Content -Encoding utf8 "$env:ProgramData\Rechnungstool\firmendaten.json"
+          $files = @("$env:APPDATA\Rechnungstool\config.json", "$folder\Daten\Rechnungsprogramm-Daten.json", "$env:ProgramData\Rechnungstool\firmendaten.json")
+          Get-FileHash $files | Select-Object Path, Hash | ConvertTo-Json | Set-Content -Encoding utf8 "$env:RUNNER_TEMP\upgrade-hashes.json"
+          'run=true' | Out-File -Append $env:GITHUB_OUTPUT
+          "prev=$prev" | Out-File -Append $env:GITHUB_OUTPUT
       - name: Still installieren (wie der RMM-Agent als SYSTEM)
         shell: pwsh
         run: |
@@ -92,8 +126,10 @@ jobs:
           $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$env:RUNNER_TEMP\install.log`"") -Wait -PassThru
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\install.log" -Tail 60; throw "Installation fehlgeschlagen: $($p.ExitCode)" }
           $v = (Get-Content package.json | ConvertFrom-Json).version
-          $e = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -like 'Rechnungstool*'
-          if (-not $e) { throw 'Kein Eintrag unter Apps & Features' }
+          $e = @(Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -like 'Rechnungstool*')
+          if ($e.Count -eq 0) { throw 'Kein Eintrag unter Apps & Features' }
+          if ($e.Count -gt 1) { throw "Mehrere Einträge unter Apps & Features: $($e.DisplayVersion -join ', ') – alte Version wurde nicht ersetzt" }
+          $e = $e[0]
           "Apps & Features: $($e.DisplayName) $($e.DisplayVersion)"
           if (-not "$($e.DisplayVersion)".StartsWith($v)) { throw "Version $($e.DisplayVersion) statt $v" }
           $exe = Get-ChildItem "$env:ProgramFiles" -Recurse -Depth 2 -Filter Rechnungstool.exe -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -102,6 +138,21 @@ jobs:
           "Installiert: $($exe.FullName)"
           $lnk = Get-ChildItem "$env:PUBLIC\Desktop", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object Name -like 'Rechnungen*'
           "Verknüpfungen: $($lnk.FullName -join ', ')"
+      - name: Upgrade prüfen (alte Version ersetzt, Daten unverändert)
+        if: steps.prev.outputs.run == 'true'
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          $pv = (Get-Item $env:EXE).VersionInfo.ProductVersion
+          if (-not "$pv".StartsWith($v)) { throw "Rechnungstool.exe hat Version $pv statt $v" }
+          $before = Get-Content "$env:RUNNER_TEMP\upgrade-hashes.json" -Raw | ConvertFrom-Json
+          foreach ($f in $before) {
+            if (-not (Test-Path $f.Path)) { throw "Nach dem Upgrade fehlt: $($f.Path)" }
+            if ((Get-FileHash $f.Path).Hash -ne $f.Hash) { throw "Nach dem Upgrade verändert: $($f.Path)" }
+          }
+          "Upgrade ${{ steps.prev.outputs.prev }} → $v in Ordnung: ein Eintrag, neue Programmversion, Daten unverändert."
+          # Testdaten entfernen, damit der Selbsttest wie ohne Upgrade läuft
+          Remove-Item -Force $before.Path
       - name: Selbsttest des installierten Programms
         shell: pwsh
         run: |
@@ -157,3 +208,5 @@ jobs:
           git clone --depth 1 https://github.com/ConnectingEurope/eInvoicing-EN16931.git "$RUNNER_TEMP/en16931"
       - env: { EN16931_DIR: '${{ runner.temp }}/en16931' }
         run: python test/validate.py smoke/smoke.pdf
+      - name: PDF/A-3b vollständig prüfen (veraPDF)
+        run: bash scripts/verapdf.sh smoke/smoke.pdf

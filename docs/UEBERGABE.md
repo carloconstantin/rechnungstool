@@ -32,7 +32,7 @@ Das Repo ist neutral: Betriebsdaten kommen ausschließlich aus einer Firmendaten
 - Leistungszeitraum als BillingSpecifiedPeriod, Abschläge als TotalPrepaidAmount
 - PDF/A-3b mit sRGB-OutputIntent, eingebetteten Schriften, XMP mit Factur-X-Erweiterung, AFRelationship `Alternative`
 - Prüfung: `test/validate.py` (XSD Factur-X 1.09, Schematron Factur-X EN16931 + CEN EN16931, PDF/A-Grundregeln). Einzige Meldung: Warnung wegen leerem `ApplicableHeaderTradeDelivery` (harmlos).
-- **Nicht** geprüft: vollständige PDF/A-Validierung mit veraPDF (war in der Entwicklungsumgebung nicht verfügbar). Empfehlung: einmal eine echte Rechnung mit veraPDF oder einem Online-Validator prüfen.
+- Vollständige PDF/A-3b-Prüfung mit veraPDF (`scripts/verapdf.sh`, Docker-Image `ghcr.io/verapdf/cli`) läuft in GitHub Actions für die Musterrechnung und für die unter Windows erzeugte PDF. Stand 23.12.2026: 146 Regeln bestanden, 0 Fehler.
 
 ## E-Mail
 
@@ -42,7 +42,7 @@ Das Repo ist neutral: Betriebsdaten kommen ausschließlich aus einer Firmendaten
 
 - `npm run dist` → `dist/Rechnungstool-<version>.msi` (perMachine, Desktop-Verknüpfung „Rechnungen“ für alle Benutzer)
 - UpgradeCode wird von electron-builder aus der `appId` abgeleitet → **appId nie ändern**, sonst kein automatisches Upgrade.
-- GitHub Actions (`build.yml`): Linux-Tests → Windows: MSI bauen, `msiexec /qn` installieren, Apps-&-Features-Eintrag prüfen, `--smoke-test`, mail.ps1 Syntax + MAPI-Compile prüfen, deinstallieren → Release → unter Windows erzeugte PDF validieren.
+- GitHub Actions (`build.yml`): Linux-Tests inkl. veraPDF → Windows: MSI bauen, Upgrade-Test (letzte ältere Release-MSI installieren, Testdaten in `%APPDATA%\Rechnungstool`, Rechnungsordner und `C:\ProgramData\Rechnungstool` anlegen), neue MSI mit `msiexec /qn` darüber installieren, genau ein Apps-&-Features-Eintrag + Version prüfen, Testdaten unverändert, Apps-&-Features-Eintrag prüfen, `--smoke-test`, mail.ps1 Syntax + MAPI-Compile prüfen, deinstallieren → Release → unter Windows erzeugte PDF validieren (inkl. veraPDF).
 - Release: bei Tag-Push `v*` wie bisher; bei Push auf `main` automatisch, wenn es für `v<version aus package.json>` noch kein Release gibt (Schritt „Prüfen, ob ein Release angelegt werden soll“, dann `softprops/action-gh-release` legt Tag + Release auf dem gebauten Commit an). Der so erzeugte Tag löst keinen zweiten Lauf aus (GITHUB_TOKEN).
 - Release v1.0.0 am 22.12.2026 per Tag-Push angelegt.
 - Verteilung über das eigene RMM-Portal (MSI hochladen, Testrechner, freigeben). Kein eingebauter Updater.
@@ -56,6 +56,7 @@ node test/gen-sample.js out/Musterrechnung.pdf
 pip install factur-x saxonche lxml pikepdf fonttools playwright && python -m playwright install chromium
 git clone --depth 1 https://github.com/ConnectingEurope/eInvoicing-EN16931.git /tmp/en16931
 EN16931_DIR=/tmp/en16931 python test/validate.py out/Musterrechnung.pdf
+bash scripts/verapdf.sh out/Musterrechnung.pdf   # braucht Docker
 python test/ui/wizard_test.py && python test/ui/folder_moved_test.py && python test/ui/native_mock_test.py
 ```
 
@@ -63,6 +64,6 @@ python test/ui/wizard_test.py && python test/ui/folder_moved_test.py && python t
 
 - E-Mail-Entwurf mit Anhang in Thunderbird (MAPI) – muss am echten PC getestet werden
 - Ziehen der Rechnung aus dem Programm in Thunderbird (Rückfall)
-- Upgrade-Test 1.0.0 → 1.0.1 per MSI über das Portal
+- Upgrade über das RMM-Portal (als SYSTEM) einmal echt erproben – technisch wird das Upgrade bei jedem Build in GitHub Actions geprüft
 - Optional: Code-Signatur (Azure Artifact Signing nur für Organisationen in der EU)
 - Optional: automatischer Upload der MSI ins Portal (nur mit Runner, der portal01 erreicht)
