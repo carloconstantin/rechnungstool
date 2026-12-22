@@ -6,14 +6,14 @@ pdf="$1"
 dir="$(cd "$(dirname "$pdf")" && pwd)"
 name="$(basename "$pdf")"
 img="ghcr.io/verapdf/cli:latest"
-docker run --rm "$img" --version | head -1
+ver="$(docker run --rm "$img" --version)"; echo "${ver%%$'\n'*}"
 report="$dir/${name%.pdf}.verapdf.xml"
 docker run --rm -v "$dir:/data" "$img" --flavour 3b --format mrr "/data/$name" > "$report" || true
 if grep -q 'isCompliant="true"' "$report"; then
-  grep -o '<details passedRules="[0-9]*" failedRules="[0-9]*"' "$report" | head -1
+  grep -o '<details passedRules="[0-9]*" failedRules="[0-9]*"' "$report" || true
   echo "veraPDF: $name ist gültiges PDF/A-3b."
 else
-  grep -E '<rule |<description>|<context>' "$report" | head -80 || cat "$report" | head -80
+  grep -E '<rule |<description>|<context>' "$report" | sed -n 1,80p || sed -n 1,80p "$report"
   echo "::error::veraPDF: $name ist kein gültiges PDF/A-3b (Bericht: $report)"
   exit 1
 fi
