@@ -1,0 +1,51 @@
+# Rechnungstool
+
+Einfaches Rechnungsprogramm für Handwerksbetriebe mit **E-Rechnung (ZUGFeRD / Factur-X, Profil EN 16931)**.
+Läuft als Windows-Programm (Electron), wird als **MSI** gebaut und kann per RMM verteilt werden.
+
+Das Repo enthält **keine Betriebsdaten**. Firma, Bank, Logo, Briefbogen, Leistungskatalog und Kunden kommen aus einer
+**Firmendaten-Datei** (siehe [docs/FIRMENDATEN.md](docs/FIRMENDATEN.md), Beispiel: [docs/beispiel-firmendaten.json](docs/beispiel-firmendaten.json)).
+
+- Schritt-für-Schritt-Assistent: Kunde → Was & wann → Leistungen (Katalog) → Prüfen mit Vorschau → fertig
+- PDF/A-3 im Briefbogen-Layout mit eingebetteter `factur-x.xml` (EN 16931), geprüft gegen XSD und Schematron
+- Alles liegt in **einem Ordner** (Standard: `Dokumente\Rechnungen`): PDFs nach Jahr, Daten + tägliche Sicherung in `Daten\`
+- „Per E-Mail senden“ öffnet im Standard-E-Mail-Programm (Thunderbird, Outlook …) einen Entwurf mit der Rechnung im Anhang (Simple MAPI)
+
+## Aufbau
+
+| Pfad | Inhalt |
+|---|---|
+| `src/renderer/core.js` | Rechenkern, EN16931-XML (CII), PDF/A-3 mit Briefbogen (pdf-lib) |
+| `src/renderer/app.js` | Oberfläche (Assistent, Listen, Kunden, Einstellungen); läuft als Programm (`window.native`) oder im Browser |
+| `src/renderer/defaults.js` | Neutrale Startdaten, Fußzeile, Import/Export der Firmendaten-Datei |
+| `src/renderer/template.html` | HTML/CSS; `scripts/build-renderer.js` bettet alles zu `dist-renderer/index.html` ein |
+| `electron/main.js` | Hauptprozess: Ordner, Dateien, E-Mail, Ziehen, `--smoke-test` |
+| `electron/files.js` | Dateizugriff ohne Electron (getestet), Pfade bleiben im Rechnungsordner |
+| `electron/mail.ps1` | E-Mail-Entwurf mit Anhang über Simple MAPI (wird als Ressource mitgeliefert) |
+| `test/` | Unit-Tests, Musterrechnung (fiktive Firma aus `test/fixtures/`), Validator, UI-Tests (Playwright) |
+| `.github/workflows/build.yml` | Tests → MSI auf Windows bauen → still installieren → Selbsttest → deinstallieren → Release |
+
+## Entwickeln
+
+```bash
+npm ci                      # unter Linux ggf. mit ELECTRON_SKIP_BINARY_DOWNLOAD=1
+npm test                    # baut die Oberfläche und führt die Unit-Tests aus
+npm run sample              # Musterrechnung nach out/
+npm start                   # Programm starten (braucht Electron-Binary)
+npm run dist                # MSI bauen (Windows)
+```
+
+Validierung und UI-Tests (Python): siehe `docs/UEBERGABE.md`.
+
+## Neue Version veröffentlichen
+
+1. Versionsnummer in `package.json` erhöhen (z. B. `1.0.1`), committen.
+2. Tag setzen und pushen: `git tag v1.0.1 && git push origin main v1.0.1`
+3. GitHub Actions baut, testet und legt `Rechnungstool-1.0.1.msi` unter **Releases** ab.
+4. MSI im RMM-Portal als neue Version hochladen, auf Testrechner verteilen, dann freigeben.
+
+Stille Installation: `msiexec /i Rechnungstool-1.0.1.msi /qn /norestart` (für alle Benutzer, ersetzt ältere Versionen automatisch).
+
+## Lizenz
+
+Alle Rechte vorbehalten, siehe [LICENSE](LICENSE). Mitgelieferte Schriften: Liberation Sans (SIL OFL 1.1), Gillius ADF (GPL mit Font-Ausnahme).

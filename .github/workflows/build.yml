@@ -1,0 +1,137 @@
+name: Build & Test
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+
+jobs:
+  test:
+    name: Tests (Rechenkern, E-Rechnung, Oberfläche)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Unit-Tests
+        run: npm test
+      - name: Musterrechnung erzeugen
+        run: node test/gen-sample.js out/Musterrechnung.pdf
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Prüfwerkzeuge installieren
+        run: |
+          pip install factur-x saxonche lxml pikepdf fonttools playwright
+          python -m playwright install --with-deps chromium
+          git clone --depth 1 https://github.com/ConnectingEurope/eInvoicing-EN16931.git "$RUNNER_TEMP/en16931"
+      - name: E-Rechnung validieren (XSD, Schematron Factur-X + CEN, PDF/A-Grundregeln)
+        env: { EN16931_DIR: '${{ runner.temp }}/en16931' }
+        run: python test/validate.py out/Musterrechnung.pdf
+      - name: Oberfläche testen (Browser-Modus, Ordner verschoben, Windows-Modus nachgebildet)
+        run: |
+          python test/ui/wizard_test.py
+          python test/ui/folder_moved_test.py
+          python test/ui/native_mock_test.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: test-ergebnisse, path: out/, if-no-files-found: ignore }
+
+  windows:
+    name: Windows – MSI bauen, installieren, testen
+    needs: test
+    runs-on: windows-latest
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Versionsnummer zum Tag prüfen
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} passt nicht zu package.json-Version $v" }
+      - name: MSI bauen
+        run: npm run dist
+      - name: Still installieren (wie der RMM-Agent als SYSTEM)
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem dist\*.msi | Select-Object -First 1).FullName
+          "MSI: $msi"
+          $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', '/l*v', "`"$env:RUNNER_TEMP\install.log`"") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\install.log" -Tail 60; throw "Installation fehlgeschlagen: $($p.ExitCode)" }
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          $e = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -like 'Rechnungstool*'
+          if (-not $e) { throw 'Kein Eintrag unter Apps & Features' }
+          "Apps & Features: $($e.DisplayName) $($e.DisplayVersion)"
+          if (-not "$($e.DisplayVersion)".StartsWith($v)) { throw "Version $($e.DisplayVersion) statt $v" }
+          $exe = Get-ChildItem "$env:ProgramFiles" -Recurse -Depth 2 -Filter Rechnungstool.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $exe) { throw 'Rechnungstool.exe nicht gefunden' }
+          "EXE=$($exe.FullName)" | Out-File -Append $env:GITHUB_ENV
+          "Installiert: $($exe.FullName)"
+          $lnk = Get-ChildItem "$env:PUBLIC\Desktop", "$env:ProgramData\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object Name -like 'Rechnungen*'
+          "Verknüpfungen: $($lnk.FullName -join ', ')"
+      - name: Selbsttest des installierten Programms
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP\smoke"
+          $p = Start-Process $env:EXE -ArgumentList @('--smoke-test', "`"$out`"") -Wait -PassThru
+          if (Test-Path "$out\smoke-error.txt") { Get-Content "$out\smoke-error.txt" }
+          if ($p.ExitCode -ne 0) { throw "Selbsttest fehlgeschlagen: $($p.ExitCode)" }
+          Get-Content "$out\smoke.json"
+          if ((Get-Item "$out\smoke.pdf").Length -lt 20000) { throw 'PDF zu klein' }
+      - name: E-Mail-Helfer prüfen (PowerShell-Syntax + MAPI-Schnittstelle)
+        shell: powershell
+        run: |
+          $ps1 = Join-Path (Split-Path $env:EXE) 'resources\mail.ps1'
+          if (-not (Test-Path $ps1)) { throw 'mail.ps1 fehlt im Programm' }
+          $errs = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($ps1, [ref]$null, [ref]$errs)
+          if ($errs.Count) { $errs | ForEach-Object { $_.ToString() }; throw 'Syntaxfehler in mail.ps1' }
+          & $ps1 'rbrechnung:compile'
+          if ($LASTEXITCODE -ne 0) { throw 'MAPI-Code lässt sich nicht übersetzen' }
+      - name: Still deinstallieren
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem dist\*.msi | Select-Object -First 1).FullName
+          $p = Start-Process msiexec.exe -ArgumentList @('/x', "`"$msi`"", '/qn', '/norestart') -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Deinstallation fehlgeschlagen: $($p.ExitCode)" }
+          if (Test-Path $env:EXE) { throw 'Programm nach Deinstallation noch vorhanden' }
+          'Deinstallation OK'
+      - uses: actions/upload-artifact@v4
+        with: { name: Rechnungstool-MSI, path: 'dist/*.msi' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-selbsttest, path: '${{ runner.temp }}/smoke/', if-no-files-found: ignore }
+      - name: Release anlegen (nur bei Tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.msi
+          generate_release_notes: true
+
+  validate-windows-pdf:
+    name: Unter Windows erzeugte E-Rechnung validieren
+    needs: windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: windows-selbsttest, path: smoke }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: |
+          pip install factur-x saxonche lxml pikepdf fonttools
+          git clone --depth 1 https://github.com/ConnectingEurope/eInvoicing-EN16931.git "$RUNNER_TEMP/en16931"
+      - env: { EN16931_DIR: '${{ runner.temp }}/en16931' }
+        run: python test/validate.py smoke/smoke.pdf

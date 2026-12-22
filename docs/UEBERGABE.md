@@ -1,0 +1,66 @@
+# Übergabe / Stand
+
+Stand: 22.12.2026 · Version 1.0.0 (neutral, Firmendaten per Datei)
+
+## Was das Programm macht
+
+Rechnungen für einen Handwerksbetrieb schreiben, als E-Rechnung (ZUGFeRD/Factur-X EN 16931) speichern und per E-Mail verschicken. Zielgruppe: Nutzer, der mit Technik nicht gut zurechtkommt → große Knöpfe, Assistent, möglichst keine Rückfragen.
+
+Das Repo ist neutral: Betriebsdaten kommen ausschließlich aus einer Firmendaten-Datei (`docs/FIRMENDATEN.md`). Echte Firmendaten nie committen.
+
+## Entstehung
+
+1. Browser-Version (einzelne HTML-Datei) mit File System Access API – funktioniert, aber: Ordner-Erlaubnis beim Start, kein E-Mail-Anhang möglich, Ordner-Verschieben problematisch.
+2. Deshalb Windows-Programm (Electron). Die Oberfläche ist dieselbe; `app.js` erkennt über `window.native`, ob es als Programm läuft. Die Browser-Version funktioniert weiterhin (für Tests und als Notlösung).
+
+## Daten
+
+- Rechnungsordner (Standard `Dokumente\Rechnungen`, OneDrive-Umleitung wird von Windows aufgelöst):
+  - `2026\Rechnung_1001_Kunde.pdf` – fertige Rechnungen (PDF/A-3 + factur-x.xml)
+  - `Daten\Rechnungsprogramm-Daten.json` – Kunden, Rechnungen, Einstellungen, Katalog
+  - `Daten\Sicherungen\Daten_JJJJ-MM-TT.json` – eine Kopie pro Tag
+- `%APPDATA%\Rechnungstool\config.json` – nur der Pfad zum Rechnungsordner
+- Beim ersten Start: Liegen in `Dokumente\Rechnungen` schon Daten (z. B. aus der Browser-Version), werden sie automatisch übernommen.
+- Fehlen Firmendaten: Schritt „Firmendaten-Datei einlesen“ bzw. automatische Übernahme aus `C:\ProgramData\Rechnungstool\firmendaten.json`.
+- Briefbogen ohne Logo und Kopfzeilen: Firmenname als Kopf. Farbbalken rechts: `showBar` true/false, `null` = automatisch bei Balkentext.
+- Ordner verschoben/umbenannt → Programm zeigt „Wo ist der Rechnungsordner?“, nach Neuauswahl werden fehlende PDFs neu erzeugt.
+
+## E-Rechnung
+
+- XML: UN/CEFACT CII D16B, Guideline `urn:cen.eu:en16931:2017`, Typ 380 (Rechnung) oder 326 (Abschlagsrechnung)
+- Verkäuferkennung BT-29 = Steuernummer (nötig für BR-CO-26, solange keine USt-IdNr. eingetragen ist)
+- Leistungszeitraum als BillingSpecifiedPeriod, Abschläge als TotalPrepaidAmount
+- PDF/A-3b mit sRGB-OutputIntent, eingebetteten Schriften, XMP mit Factur-X-Erweiterung, AFRelationship `Alternative`
+- Prüfung: `test/validate.py` (XSD Factur-X 1.09, Schematron Factur-X EN16931 + CEN EN16931, PDF/A-Grundregeln). Einzige Meldung: Warnung wegen leerem `ApplicableHeaderTradeDelivery` (harmlos).
+- **Nicht** geprüft: vollständige PDF/A-Validierung mit veraPDF (war in der Entwicklungsumgebung nicht verfügbar). Empfehlung: einmal eine echte Rechnung mit veraPDF oder einem Online-Validator prüfen.
+
+## E-Mail
+
+`electron/mail.ps1` ruft `MAPISendMailW` (Fallback `MAPISendMail`, Fallback 32-Bit-PowerShell für 32-Bit-Outlook) mit `MAPI_DIALOG` auf → Entwurf im Standard-E-Mail-Programm. Funktioniert mit allen Programmen, die Simple MAPI können (Thunderbird, Outlook classic, eM Client …), nicht mit Webmail. Bei Fehler fällt die Oberfläche auf „Rechnung in die E-Mail ziehen“ zurück (natives `startDrag`).
+
+## Build / Verteilung
+
+- `npm run dist` → `dist/Rechnungstool-<version>.msi` (perMachine, Desktop-Verknüpfung „Rechnungen“ für alle Benutzer)
+- UpgradeCode wird von electron-builder aus der `appId` abgeleitet → **appId nie ändern**, sonst kein automatisches Upgrade.
+- GitHub Actions (`build.yml`): Linux-Tests → Windows: MSI bauen, `msiexec /qn` installieren, Apps-&-Features-Eintrag prüfen, `--smoke-test`, mail.ps1 Syntax + MAPI-Compile prüfen, deinstallieren → Release bei Tag `v*` → unter Windows erzeugte PDF validieren.
+- Verteilung über das eigene RMM-Portal (MSI hochladen, Testrechner, freigeben). Kein eingebauter Updater.
+- Unsigniert: SmartScreen-Warnung nur beim manuellen Öffnen einer heruntergeladenen MSI, nicht bei Installation über den Agenten.
+
+## Tests lokal
+
+```bash
+npm ci && npm test
+node test/gen-sample.js out/Musterrechnung.pdf
+pip install factur-x saxonche lxml pikepdf fonttools playwright && python -m playwright install chromium
+git clone --depth 1 https://github.com/ConnectingEurope/eInvoicing-EN16931.git /tmp/en16931
+EN16931_DIR=/tmp/en16931 python test/validate.py out/Musterrechnung.pdf
+python test/ui/wizard_test.py && python test/ui/folder_moved_test.py && python test/ui/native_mock_test.py
+```
+
+## Offene Punkte / noch nicht auf echtem Windows erprobt
+
+- E-Mail-Entwurf mit Anhang in Thunderbird (MAPI) – muss am echten PC getestet werden
+- Ziehen der Rechnung aus dem Programm in Thunderbird (Rückfall)
+- Upgrade-Test 1.0.0 → 1.0.1 per MSI über das Portal
+- Optional: Code-Signatur (Azure Artifact Signing nur für Organisationen in der EU)
+- Optional: automatischer Upload der MSI ins Portal (nur mit Runner, der portal01 erreicht)

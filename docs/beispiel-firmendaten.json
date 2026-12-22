@@ -1,0 +1,117 @@
+{
+ "format": "rechnungstool-firmendaten",
+ "version": 1,
+ "created": "2026-12-22",
+ "note": "Fiktive Musterfirma für Tests und als Vorlage",
+ "company": {
+  "name": "Muster Malerbetrieb GmbH",
+  "owner": "Max Mustermann",
+  "street": "Musterstraße 1",
+  "zip": "12345",
+  "city": "Musterstadt",
+  "country": "DE",
+  "phone": "01234 567890",
+  "fax": "",
+  "mobile": "0170 1234567",
+  "email": "info@muster-malerbetrieb.example",
+  "taxNumber": "12345/67890",
+  "vatId": "",
+  "banks": [
+   {
+    "name": "Musterbank",
+    "iban": "DE02 1203 0000 0000 2020 51",
+    "bic": "BYLADEM1001"
+   },
+   {
+    "name": "",
+    "iban": "",
+    "bic": ""
+   }
+  ],
+  "header1": "Malerarbeiten | Tapezierarbeiten | Fassaden",
+  "header2": "Bodenbeläge | Lackierungen",
+  "barText": "Muster Malerbetrieb",
+  "showBar": true,
+  "workshop": "Lagerweg 3\n12345 Musterstadt",
+  "workshopLabel": "Werkstatt:",
+  "paymentDays": 14,
+  "nextNumber": "1001",
+  "closingText": "Vielen Dank für Ihren Auftrag.\n\nMit freundlichen Grüßen\nMax Mustermann",
+  "colorPrimary": "#2F4A6D",
+  "colorAccent": "#E0B12B",
+  "logo": null
+ },
+ "catalog": [
+  {
+   "id": "m1",
+   "group": "Arbeit",
+   "name": "Arbeitszeit Maler",
+   "unit": "HUR",
+   "price": 58,
+   "desc": ""
+  },
+  {
+   "id": "m2",
+   "group": "Arbeit",
+   "name": "Decken und Wände tapezieren",
+   "unit": "LS",
+   "price": "",
+   "desc": "Decken und Wände mit Raufasertapete tapezieren."
+  },
+  {
+   "id": "m3",
+   "group": "Arbeit",
+   "name": "Decken und Wände streichen",
+   "unit": "LS",
+   "price": "",
+   "desc": "Decken und Wände 2-mal deckend streichen."
+  },
+  {
+   "id": "m4",
+   "group": "Arbeit",
+   "name": "Heizkörper lackieren",
+   "unit": "H87",
+   "price": 95,
+   "desc": ""
+  },
+  {
+   "id": "m5",
+   "group": "Material",
+   "name": "Spachtelmasse",
+   "unit": "KGM",
+   "price": 1.9,
+   "desc": ""
+  },
+  {
+   "id": "m6",
+   "group": "Material",
+   "name": "Abdeckmaterial",
+   "unit": "LS",
+   "price": 45,
+   "desc": ""
+  },
+  {
+   "id": "m7",
+   "group": "Geräte",
+   "name": "Trockengerät",
+   "unit": "DAY",
+   "price": 18,
+   "desc": ""
+  }
+ ],
+ "customers": [
+  {
+   "id": "k1",
+   "nr": "1001",
+   "name": "Musterbau Wohnungsgesellschaft mbH",
+   "addition": "",
+   "street": "Beispielweg 5",
+   "zip": "54321",
+   "city": "Beispielstadt",
+   "country": "DE",
+   "email": "",
+   "vatId": "",
+   "buyerRef": ""
+  }
+ ]
+}

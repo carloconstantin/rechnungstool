@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-renderer/
+out/
+*.log
+__pycache__/
+out/
+firmendaten*.json
+Firmendaten*.json
+!docs/beispiel-firmendaten.json
+!test/fixtures/*.json
