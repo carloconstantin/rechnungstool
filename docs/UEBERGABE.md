@@ -42,7 +42,9 @@ Das Repo ist neutral: Betriebsdaten kommen ausschließlich aus einer Firmendaten
 
 - `npm run dist` → `dist/Rechnungstool-<version>.msi` (perMachine, Desktop-Verknüpfung „Rechnungen“ für alle Benutzer)
 - UpgradeCode wird von electron-builder aus der `appId` abgeleitet → **appId nie ändern**, sonst kein automatisches Upgrade.
-- GitHub Actions (`build.yml`): Linux-Tests → Windows: MSI bauen, `msiexec /qn` installieren, Apps-&-Features-Eintrag prüfen, `--smoke-test`, mail.ps1 Syntax + MAPI-Compile prüfen, deinstallieren → Release bei Tag `v*` → unter Windows erzeugte PDF validieren.
+- GitHub Actions (`build.yml`): Linux-Tests → Windows: MSI bauen, `msiexec /qn` installieren, Apps-&-Features-Eintrag prüfen, `--smoke-test`, mail.ps1 Syntax + MAPI-Compile prüfen, deinstallieren → Release → unter Windows erzeugte PDF validieren.
+- Release: bei Tag-Push `v*` wie bisher; bei Push auf `main` automatisch, wenn es für `v<version aus package.json>` noch kein Release gibt (Schritt „Prüfen, ob ein Release angelegt werden soll“, dann `softprops/action-gh-release` legt Tag + Release auf dem gebauten Commit an). Der so erzeugte Tag löst keinen zweiten Lauf aus (GITHUB_TOKEN).
+- Release v1.0.0 am 22.12.2026 per Tag-Push angelegt.
 - Verteilung über das eigene RMM-Portal (MSI hochladen, Testrechner, freigeben). Kein eingebauter Updater.
 - Unsigniert: SmartScreen-Warnung nur beim manuellen Öffnen einer heruntergeladenen MSI, nicht bei Installation über den Agenten.
 

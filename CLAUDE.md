@@ -6,4 +6,4 @@
 - `appId` in `package.json` nie ändern (MSI-UpgradeCode hängt daran).
 - Datenformat (`Daten/Rechnungsprogramm-Daten.json`) nur abwärtskompatibel erweitern – `normalizeState()` in `app.js` füllt fehlende Felder.
 - Festgeschriebene Rechnungen dürfen sich beim erneuten Erzeugen nicht ändern (gleiche Daten + `issuedAt` → gleiche PDF).
-- Neue Version: `package.json`-Version erhöhen, Tag `vX.Y.Z` pushen → Actions baut MSI + Release.
+- Neue Version: `package.json`-Version erhöhen und auf `main` pushen → Actions baut MSI und legt Tag `vX.Y.Z` + Release automatisch an, wenn es dafür noch kein Release gibt. Tag-Push von Hand geht weiterhin. Version nicht erhöhen, solange nicht wirklich veröffentlicht werden soll.

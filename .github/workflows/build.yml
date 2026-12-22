@@ -62,6 +62,26 @@ jobs:
         run: |
           $v = (Get-Content package.json | ConvertFrom-Json).version
           if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} passt nicht zu package.json-Version $v" }
+      # Release bei Tag-Push wie bisher; auf main automatisch, sobald es für
+      # die Version aus package.json noch kein Release gibt.
+      - name: Prüfen, ob ein Release angelegt werden soll
+        id: rel
+        shell: pwsh
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          $v = (Get-Content package.json | ConvertFrom-Json).version
+          $tag = "v$v"
+          $create = 'false'
+          if ('${{ github.ref }}' -like 'refs/tags/v*') {
+            $create = 'true'
+          } elseif ('${{ github.ref }}' -eq 'refs/heads/main' -and '${{ github.event_name }}' -ne 'pull_request') {
+            gh release view $tag --repo '${{ github.repository }}' *> $null
+            if ($LASTEXITCODE -eq 0) { "Release $tag gibt es schon – kein neues Release." }
+            else { $create = 'true'; "Für $tag gibt es noch kein Release – wird nach erfolgreichem Build angelegt." }
+            $global:LASTEXITCODE = 0
+          }
+          "tag=$tag" | Out-File -Append $env:GITHUB_OUTPUT
+          "create=$create" | Out-File -Append $env:GITHUB_OUTPUT
       - name: MSI bauen
         run: npm run dist
       - name: Still installieren (wie der RMM-Agent als SYSTEM)
@@ -113,10 +133,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: windows-selbsttest, path: '${{ runner.temp }}/smoke/', if-no-files-found: ignore }
-      - name: Release anlegen (nur bei Tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Release anlegen (Tag v* oder neue Version auf main)
+        if: steps.rel.outputs.create == 'true'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.rel.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: dist/*.msi
           generate_release_notes: true
 

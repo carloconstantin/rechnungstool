@@ -39,10 +39,11 @@ Validierung und UI-Tests (Python): siehe `docs/UEBERGABE.md`.
 
 ## Neue Version veröffentlichen
 
-1. Versionsnummer in `package.json` erhöhen (z. B. `1.0.1`), committen.
-2. Tag setzen und pushen: `git tag v1.0.1 && git push origin main v1.0.1`
-3. GitHub Actions baut, testet und legt `Rechnungstool-1.0.1.msi` unter **Releases** ab.
-4. MSI im RMM-Portal als neue Version hochladen, auf Testrechner verteilen, dann freigeben.
+1. Versionsnummer in `package.json` erhöhen (z. B. `1.0.1`), committen und auf `main` pushen.
+2. GitHub Actions baut und testet. Gibt es für `v1.0.1` noch kein Release, legt der Workflow nach erfolgreichem Build Tag `v1.0.1` und das Release mit `Rechnungstool-1.0.1.msi` automatisch an. Weitere Pushes mit derselben Version erzeugen kein neues Release.
+3. MSI im RMM-Portal als neue Version hochladen, auf Testrechner verteilen, dann freigeben.
+
+Alternativ geht weiterhin der Weg von Hand: `git tag v1.0.1 && git push origin v1.0.1` (Tag muss zur Version in `package.json` passen).
 
 Stille Installation: `msiexec /i Rechnungstool-1.0.1.msi /qn /norestart` (für alle Benutzer, ersetzt ältere Versionen automatisch).
 
