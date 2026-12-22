@@ -1,6 +1,6 @@
 # Übergabe / Stand
 
-Stand: 22.12.2026 · Version 1.0.0 (neutral, Firmendaten per Datei)
+Stand: 22.12.2026 · Version 1.0.1 (neutral, Firmendaten per Datei)
 
 ## Was das Programm macht
 
