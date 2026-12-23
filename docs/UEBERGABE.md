@@ -1,6 +1,6 @@
 # Übergabe / Stand
 
-Stand: 23.12.2026 · Version 1.0.1 + Angebote, Storno, Mahnwesen, Übersicht/Export (noch nicht veröffentlicht)
+Stand: 23.12.2026 · Version 1.1.0 (Angebote, Storno, Mahnwesen, Übersicht/Export)
 
 ## Was das Programm macht
 
@@ -13,7 +13,7 @@ Das Repo ist neutral: Betriebsdaten kommen ausschließlich aus einer Firmendaten
 1. Browser-Version (einzelne HTML-Datei) mit File System Access API – funktioniert, aber: Ordner-Erlaubnis beim Start, kein E-Mail-Anhang möglich, Ordner-Verschieben problematisch.
 2. Deshalb Windows-Programm (Electron). Die Oberfläche ist dieselbe; `app.js` erkennt über `window.native`, ob es als Programm läuft. Die Browser-Version funktioniert weiterhin (für Tests und als Notlösung).
 
-## Funktionen seit 1.0.1
+## Neu in 1.1.0
 
 - **Angebote** (`S.offers`, Ansicht „Angebote“): gleicher Assistent wie Rechnungen (Schritt 2: Angebotsdatum, gültig bis, Einleitung; kein Abschlag/Zahlungsziel). Nummer `company.nextOfferNumber` (Standard `A-1001`, `C.nextNo()` zählt die letzte Ziffernfolge hoch). PDF ohne E-Rechnung unter `Angebote\JJJJ\`. „→ Rechnung daraus machen“ legt einen Rechnungsentwurf mit den Leistungen an (Einleitung „Gemäß unserem Angebot Nr. …“, `offerRef`), Angebot gilt dann als angenommen. Status: offen / abgelaufen / angenommen / abgelehnt.
 - **Stornorechnung**: Rechnungen › ⋯ › „Stornieren“. Erzeugt Typ 381 mit nächster Rechnungsnummer, `InvoiceReferencedDocument` (BT-25/26), ohne Zahlungsmittel, Zahlungsbedingung „wird gutgeschrieben“. Original bekommt `cancelled` + `cancelledBy`. Danach „Korrigierte Rechnung schreiben“ (Kopie als Entwurf). Alte Rechnungen mit `cancelled` ohne Storno (früherer Vermerk) bleiben so.

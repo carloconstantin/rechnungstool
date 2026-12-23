@@ -1,7 +1,7 @@
 {
   "name": "rechnungstool",
   "productName": "Rechnungstool",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Rechnungsprogramm mit E-Rechnung (ZUGFeRD / Factur-X, EN 16931) für Handwerksbetriebe",
   "author": "Carlo Grötzinger",
   "license": "UNLICENSED",
