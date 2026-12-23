@@ -259,12 +259,16 @@
   }
 
   // ======================= UI-Helfer =======================
+  const clearToasts = () => $$('.toast').forEach(x => x.remove());
   function toast(msg, bad) {
+    clearToasts();
     const t = document.createElement('div');
     t.className = 'toast' + (bad ? ' bad' : '');
-    t.innerHTML = msg;
+    t.innerHTML = '<div class="tmsg">' + msg + '</div><button class="tx" title="Schließen" aria-label="Schließen">✕</button>';
+    $('.tx', t).onclick = () => t.remove();
     document.body.appendChild(t);
-    setTimeout(() => t.remove(), bad ? 9000 : 4000);
+    const ms = Math.min(bad ? 12000 : 8000, 3500 + String(msg).replace(/<[^>]*>/g, '').length * 45);
+    setTimeout(() => t.remove(), ms);
     return t;
   }
   function ask(html, ok, cancel) {
@@ -281,15 +285,32 @@
   const custLine = c => [c.street, ((c.zip || '') + ' ' + (c.city || '')).trim()].filter(Boolean).join(', ');
   function undoToast(msg, undo) {
     const t = toast(msg + ' <button class="linkbtn light">Rückgängig</button>');
-    $('button', t).onclick = () => { undo(); t.remove(); };
+    $('.tmsg button', t).onclick = () => { undo(); t.remove(); };
+  }
+
+  // Kleine Zähler in der oberen Leiste: überfällige Rechnungen (rot), Angebote ohne Antwort
+  function navCounts() {
+    if (!S) return;
+    const set = (v, n, bad, title) => {
+      const b = $('header [data-v="' + v + '"]'); if (!b) return;
+      let c = $('.cnt', b);
+      if (!n) { if (c) c.remove(); b.removeAttribute('title'); return; }
+      if (!c) { c = document.createElement('span'); b.appendChild(c); }
+      c.className = 'cnt' + (bad ? ' bad' : ''); c.textContent = n; b.title = title;
+    };
+    const late = S.invoices.filter(i => i.status === 'final' && isLate(i)).length;
+    const waiting = S.offers.filter(o => o.status === 'final' && !o.invoiceId && !o.acceptedAt && !o.rejectedAt && o.validUntil >= today()).length;
+    set('invoices', late, true, late + (late === 1 ? ' Rechnung ist' : ' Rechnungen sind') + ' überfällig');
+    set('offers', waiting, false, waiting + (waiting === 1 ? ' Angebot wartet' : ' Angebote warten') + ' auf Antwort');
   }
 
   // ======================= Navigation =======================
   let view = 'home', param = null;
-  function go(v, p) { view = v; param = p == null ? null : p; render(); window.scrollTo(0, 0); }
+  function go(v, p) { clearToasts(); view = v; param = p == null ? null : p; render(); window.scrollTo(0, 0); }
   function render() {
     const main = $('main');
     $$('header [data-v]').forEach(b => b.classList.toggle('active', b.dataset.v === view));
+    navCounts();
     document.body.classList.toggle('noheader', view === 'setup' || view === 'firma');
     const bn = $('#brandName'); if (bn && S) { bn.textContent = S.company.name || 'Rechnungen'; document.title = 'Rechnungen' + (S.company.name ? ' – ' + S.company.name : ''); }
     setStatus();
@@ -890,15 +911,16 @@
         if (!storno) more.push('<button class="linkbtn" data-a="copy">Als neue Rechnung kopieren</button>');
         more.push('<button class="linkbtn" data-a="save">PDF nochmal speichern</button><button class="linkbtn" data-a="xml">E-Rechnungs-Daten (XML) speichern</button>');
         for (const rm of i.reminders || []) more.push('<button class="linkbtn" data-a="rview" data-l="' + rm.level + '">' + esc(C.REMINDER_TITLES[rm.level - 1]) + ' vom ' + C.dateDE(rm.date) + ' ansehen</button>');
-        if (late && nextLevel(i) <= 3) more.push('<button class="linkbtn" data-a="remind">' + esc(C.REMINDER_TITLES[nextLevel(i) - 1]) + ' schreiben …</button>');
+        if (late && nextLevel(i) <= 3 && !remindDue(i)) more.push('<button class="linkbtn" data-a="remind">' + esc(C.REMINDER_TITLES[nextLevel(i) - 1]) + ' schreiben …</button>');
         if (!storno && !i.cancelled) more.push('<button class="linkbtn danger" data-a="storno">Stornieren (Stornorechnung) …</button>');
         if (storno) more.push('<button class="linkbtn" data-a="orig">Ursprüngliche Rechnung ' + esc(i.refNumber) + ' ansehen</button>');
         const btns = i.status === 'draft'
           ? '<button class="btn primary" data-a="cont">Weiterschreiben</button><button class="btn" data-a="del">Löschen</button>'
-          : '<button class="btn" data-a="view">Ansehen</button>' + (i.cancelled ? '' : '<button class="btn" data-a="mail">✉ E-Mail</button>') + (i.cancelled || storno ? '' : i.paidAt ? '<button class="btn" data-a="unpaid">doch nicht bezahlt</button>' : '<button class="btn ok" data-a="paid">✔ Ist bezahlt</button>') +
-            '<details class="more"><summary title="Mehr">⋯</summary><div>' + more.join('') + '</div></details>';
+          : (remindDue(i) ? '<button class="btn warnb" data-a="remind">⚠ ' + esc(C.REMINDER_TITLES[nextLevel(i) - 1]) + '</button>' : '') + '<button class="btn" data-a="view">Ansehen</button>' + (i.cancelled ? '' : '<button class="btn" data-a="mail">✉ E-Mail</button>') + (i.cancelled || storno ? '' : i.paidAt ? '<button class="btn" data-a="unpaid">doch nicht bezahlt</button>' : '<button class="btn ok" data-a="paid">✔ Ist bezahlt</button>') +
+            '<details class="more"><summary title="Weitere Möglichkeiten: kopieren, stornieren, Mahnungen …">Mehr ▾</summary><div>' + more.join('') + '</div></details>';
         return head + '<div class="irow' + (storno ? ' storno' : '') + '" data-id="' + i.id + '"><div class="inr">' + (i.status === 'draft' ? '–' : esc(i.number)) + '</div><div class="ibody"><b>' + esc(cname) + '</b><div class="muted">' + (i.type && i.type !== '380' ? esc(C.docTitle(i)) + ' · ' : '') + C.dateDE(i.date) + (i.subject ? ' · ' + esc(i.subject) : '') + '</div></div><div class="amt">' + C.euro(storno ? -r.gross : r.gross) + '<div>' + st + '</div></div><div class="ibtn">' + btns + '</div></div>';
-      }).join('') || '<div class="emptyl">Noch keine Rechnungen.</div>';
+      }).join('') || (q ? '<div class="emptyl">Keine Rechnung passt zu „' + esc(q) + '“.</div>' : '<div class="emptyl"><div class="eico">🧾</div><b>Noch keine Rechnungen</b><br>Die erste Rechnung ist in ein paar Minuten geschrieben – der Assistent führt Schritt für Schritt.<br><button class="btn big primary" data-e="newinv">＋ Erste Rechnung schreiben</button></div>');
+      const e1 = $('#ilist [data-e=newinv]'); if (e1) e1.onclick = newInvoice;
       $$('.irow [data-a]').forEach(b => b.onclick = async () => {
         const inv = S.invoices.find(x => x.id === b.closest('.irow').dataset.id); const a = b.dataset.a;
         if (a === 'cont') go('wizard', inv.id);
@@ -1029,10 +1051,11 @@
         const btns = o.status === 'draft'
           ? '<button class="btn primary" data-a="cont">Weiterschreiben</button><button class="btn" data-a="del">Löschen</button>'
           : '<button class="btn" data-a="view">Ansehen</button><button class="btn" data-a="mail">✉ E-Mail</button>' + (decided ? '' : '<button class="btn ok" data-a="toinv">→ Rechnung daraus machen</button>') +
-            '<details class="more"><summary title="Mehr">⋯</summary><div><button class="linkbtn" data-a="copy">Als neues Angebot kopieren</button><button class="linkbtn" data-a="save">PDF nochmal speichern</button>' +
+            '<details class="more"><summary title="Weitere Möglichkeiten: kopieren, stornieren, Mahnungen …">Mehr ▾</summary><div><button class="linkbtn" data-a="copy">Als neues Angebot kopieren</button><button class="linkbtn" data-a="save">PDF nochmal speichern</button>' +
             (decided ? (o.rejectedAt ? '<button class="linkbtn" data-a="unrej">doch nicht abgelehnt</button>' : '') : '<button class="linkbtn" data-a="rej">Kunde hat abgelehnt</button>') + '</div></details>';
         return '<div class="irow" data-id="' + o.id + '"><div class="inr">' + (o.status === 'draft' ? '–' : esc(o.number)) + '</div><div class="ibody"><b>' + esc(cname) + '</b><div class="muted">' + C.dateDE(o.date) + (o.subject ? ' · ' + esc(o.subject) : '') + '</div></div><div class="amt">' + C.euro(r.gross) + '<div><span class="tag ' + cls + '">' + esc(label) + '</span></div></div><div class="ibtn">' + btns + '</div></div>';
-      }).join('') || '<div class="emptyl">Noch keine Angebote.<br>Mit „Neues Angebot“ einen Kostenvoranschlag schreiben – später wird daraus mit einem Klick die Rechnung.</div>';
+      }).join('') || (q ? '<div class="emptyl">Kein Angebot passt zu „' + esc(q) + '“.</div>' : '<div class="emptyl"><div class="eico">📝</div><b>Noch keine Angebote</b><br>Schreiben Sie einen Kostenvoranschlag. Sagt der Kunde zu, wird daraus mit einem Klick die Rechnung.<br><button class="btn big primary" data-e="newoff">＋ Erstes Angebot schreiben</button></div>');
+      const e2 = $('#olist [data-e=newoff]'); if (e2) e2.onclick = newOffer;
       $$('#olist [data-a]').forEach(b => b.onclick = async () => {
         const o = S.offers.find(x => x.id === b.closest('.irow').dataset.id); const a = b.dataset.a;
         if (a === 'cont') go('wizard', o.id);
@@ -1079,6 +1102,7 @@
     const prev = new Date(); prev.setDate(1); prev.setMonth(prev.getMonth() - 1);
     const expYears = Array.from(new Set(years.concat([String(prev.getFullYear())]))).sort().reverse();
     main.innerHTML = '<div class="head"><h1>Übersicht</h1><label class="inline">Jahr <select id="yr">' + years.map(y => '<option' + (y === year ? ' selected' : '') + '>' + y + '</option>').join('') + '</select></label></div>' +
+      (S.invoices.some(O.isBooked) ? '' : '<div class="emptyl"><div class="eico">📊</div><b>Hier sehen Sie bald Ihre Zahlen</b><br>Sobald die erste Rechnung fertig ist, erscheinen hier Umsatz pro Monat, offene Beträge und Ihre besten Kunden.<br><button class="btn big primary" data-e="newinv">＋ Erste Rechnung schreiben</button></div>') +
       '<div class="kpis">' +
       '<div class="kpi card"><span>Umsatz ' + year + ' (netto)</span><b>' + C.euro(sm.net) + '</b><small>' + sm.count + ' Belege · ' + C.euro(sm.tax) + ' MwSt.</small></div>' +
       '<div class="kpi card"><span>Noch nicht bezahlt</span><b>' + C.euro(sm.open) + '</b><small>' + sm.openN + ' Rechnungen</small></div>' +
@@ -1092,6 +1116,7 @@
       '<label>E-Mail des Steuerberaters <span class="muted">(freiwillig)</span><input id="acc" value="' + esc(S.company.accountantEmail || '') + '" placeholder="z. B. kanzlei@example.com"></label>' +
       '<div class="row"><button class="btn big primary" id="ex">📦 Export erstellen</button><button class="btn" id="exCsv">Nur Rechnungsliste (CSV)</button></div><div id="exRes"></div></section>';
     $('#yr').onchange = e => go('reports', e.target.value);
+    const e3 = $('[data-e=newinv]', main); if (e3) e3.onclick = newInvoice;
     function fillN() {
       const k = $('#ek').value;
       $('#enl').style.visibility = k === 'year' ? 'hidden' : '';

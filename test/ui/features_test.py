@@ -60,6 +60,14 @@ async def main():
             await (await fc.value).set_files(str(HERE.parents[1] / 'fixtures' / 'muster-firmendaten.json'))
             await pg.wait_for_selector('#tOffer'); await shot(pg, '01_home.png')
 
+            # ---- Leere Seiten: freundlicher Hinweis mit Knopf
+            await pg.click('nav [data-v=offers]'); await pg.wait_for_selector('#olist [data-e=newoff]')
+            check('Noch keine Angebote' in await pg.inner_text('#olist'), 'Leere Angebotsliste: Hinweis mit Knopf')
+            await shot(pg, '01b_offers_empty.png')
+            await pg.click('nav [data-v=reports]'); await pg.wait_for_selector('main [data-e=newinv]')
+            check('bald Ihre Zahlen' in await pg.inner_text('main'), 'Leere Übersicht: Hinweis mit Knopf')
+            await pg.click('nav [data-v=home]'); await pg.wait_for_selector('#tOffer')
+
             # ---- Angebot schreiben
             await pg.click('#tOffer'); await pg.wait_for_selector('.ccard'); await pg.click('.ccard')
             await pg.wait_for_selector('#vu')
@@ -78,9 +86,13 @@ async def main():
             await shot(pg, '04_offer_done.png')
             await pg.click('#dHome'); await pg.wait_for_selector('#olist .irow')
             check('offen bis' in await pg.inner_text('#olist'), 'Angebotsliste: Status „offen bis …“')
+            check((await pg.inner_text('nav [data-v=offers] .cnt')).strip() == '1', 'Leiste: Zähler für Angebot ohne Antwort')
 
             # ---- Angebot → Rechnung (Rechnungsdatum in der Vergangenheit, damit sie überfällig ist)
             await pg.click('#olist [data-a=toinv]'); await pg.wait_for_selector('#ps')
+            check(await pg.locator('.toast').count() == 1, 'Hinweis-Meldung erscheint')
+            await pg.click('.toast .tx')
+            check(await pg.locator('.toast').count() == 0, 'Hinweis-Meldung lässt sich schließen')
             await pg.fill('#ps', year + '-10-01'); await pg.fill('#dt', year + '-10-02')
             await pg.click('#next'); await pg.wait_for_selector('.lcard')
             check(await pg.locator('#lines .lcard').count() == 2, 'Leistungen aus dem Angebot übernommen')
@@ -97,6 +109,11 @@ async def main():
             # ---- Mahnwesen
             await pg.click('nav [data-v=home]'); await pg.wait_for_selector('.orow')
             check('überfällig' in await pg.inner_text('.orow'), 'Startseite: Rechnung überfällig')
+            check(await pg.locator('nav [data-v=offers] .cnt').count() == 0, 'Leiste: kein Angebotszähler mehr nach Annahme')
+            check((await pg.inner_text('nav [data-v=invoices] .cnt.bad')).strip() == '1', 'Leiste: roter Zähler für überfällige Rechnung')
+            await pg.click('nav [data-v=invoices]'); await pg.wait_for_selector('.irow')
+            check(await pg.locator('.irow .btn.warnb[data-a=remind]').count() == 1, 'Rechnungsliste: Mahn-Knopf direkt sichtbar')
+            await pg.click('nav [data-v=home]'); await pg.wait_for_selector('.orow')
             await shot(pg, '06_home_overdue.png')
             async def reminder_flow(title, opener):
                 await opener()

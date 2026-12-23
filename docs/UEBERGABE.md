@@ -1,6 +1,6 @@
 # Übergabe / Stand
 
-Stand: 23.12.2026 · Version 1.1.0 (Angebote, Storno, Mahnwesen, Übersicht/Export)
+Stand: 23.12.2026 · Version 1.1.1 (Angebote, Storno, Mahnwesen, Übersicht/Export; Feinschliff Oberfläche)
 
 ## Was das Programm macht
 
@@ -12,6 +12,13 @@ Das Repo ist neutral: Betriebsdaten kommen ausschließlich aus einer Firmendaten
 
 1. Browser-Version (einzelne HTML-Datei) mit File System Access API – funktioniert, aber: Ordner-Erlaubnis beim Start, kein E-Mail-Anhang möglich, Ordner-Verschieben problematisch.
 2. Deshalb Windows-Programm (Electron). Die Oberfläche ist dieselbe; `app.js` erkennt über `window.native`, ob es als Programm läuft. Die Browser-Version funktioniert weiterhin (für Tests und als Notlösung).
+
+## Neu in 1.1.1 (Oberfläche)
+
+- Hinweis-Meldungen oben rechts, mit ✕ schließbar, verschwinden beim Seitenwechsel und nach Textlänge (max. 8 s, Fehler 12 s); immer nur eine gleichzeitig
+- Zähler in der oberen Leiste (`navCounts()`): rot = überfällige Rechnungen, grau = Angebote ohne Antwort
+- Rechnungsliste: Mahn-Knopf direkt sichtbar, sobald eine Stufe fällig ist; Menü heißt „Mehr ▾“ statt „⋯“
+- Leere Seiten (Rechnungen, Angebote, Übersicht) mit Erklärung und großem Knopf
 
 ## Neu in 1.1.0
 
