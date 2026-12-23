@@ -80,7 +80,25 @@
     return m === 1;
   }
 
-  const TYPES = { '380': 'Rechnung', '326': 'Abschlagsrechnung' };
+  const TYPES = { '380': 'Rechnung', '326': 'Abschlagsrechnung', '381': 'Stornorechnung' };
+  const REMINDER_TITLES = ['Zahlungserinnerung', '1. Mahnung', '2. Mahnung'];
+  // Bezeichnung eines Dokuments (Rechnung, Abschlagsrechnung, Stornorechnung, Angebot, Mahnung)
+  function docTitle(d) {
+    if (d.docKind === 'offer') return 'Angebot';
+    if (d.docKind === 'reminder') return REMINDER_TITLES[(d.level || 1) - 1] || 'Mahnung';
+    return TYPES[d.type] || 'Rechnung';
+  }
+  function dueDateOf(inv, co) {
+    return inv.dueDate || addDays(inv.date, inv.paymentDays != null && inv.paymentDays !== '' ? inv.paymentDays : (co || {}).paymentDays);
+  }
+  // Nächste Nummer: letzte Ziffernfolge hochzählen (1009 → 1010, A-1001 → A-1002, R26-099 → R26-100)
+  function nextNo(n) {
+    const s = String(n == null ? '' : n).trim();
+    const m = /^(.*?)(\d+)(\D*)$/.exec(s);
+    if (!m) return s ? s + '-1' : '1';
+    const inc = String(parseInt(m[2], 10) + 1);
+    return m[1] + (inc.length < m[2].length ? inc.padStart(m[2].length, '0') : inc) + m[3];
+  }
 
   // ---------- Berechnung ----------
   function calc(inv) {
@@ -124,6 +142,7 @@
       if (l.price < 0) e.push('Position ' + (i + 1) + ': negativer Preis ist nicht möglich.');
     });
     if (r.due < 0) e.push('Die Abschläge sind höher als der Rechnungsbetrag.');
+    if (inv.type === '381' && (!inv.refNumber || !inv.refDate)) e.push('Stornorechnung: Bezug auf die ursprüngliche Rechnung fehlt.');
     if (!co.name) e.push('Einstellungen: Firmenname fehlt.');
     if (!co.street || !co.zip || !co.city) e.push('Einstellungen: Firmenanschrift unvollständig.');
     if (!co.taxNumber && !co.vatId) e.push('Einstellungen: Steuernummer oder USt-IdNr. fehlt.');
@@ -138,7 +157,8 @@
     const c = inv.customer || {};
     const cur = 'EUR';
     const bank = (co.banks || [])[0] || {};
-    const dueDate = inv.dueDate || addDays(inv.date, inv.paymentDays != null ? inv.paymentDays : co.paymentDays);
+    const dueDate = dueDateOf(inv, co);
+    const credit = inv.type === '381';
     const X = [];
     const p = s => X.push(s);
     const dt = iso => '<udt:DateTimeString format="102">' + date102(iso) + '</udt:DateTimeString>';
@@ -217,7 +237,7 @@
     p('<ram:ApplicableHeaderTradeSettlement>');
     p('<ram:PaymentReference>' + esc((TYPES[inv.type] || 'Rechnung') + ' ' + inv.number) + '</ram:PaymentReference>');
     p('<ram:InvoiceCurrencyCode>' + cur + '</ram:InvoiceCurrencyCode>');
-    p('<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>58</ram:TypeCode><ram:Information>SEPA-Überweisung</ram:Information>' +
+    if (!credit) p('<ram:SpecifiedTradeSettlementPaymentMeans><ram:TypeCode>58</ram:TypeCode><ram:Information>SEPA-Überweisung</ram:Information>' +
       '<ram:PayeePartyCreditorFinancialAccount><ram:IBANID>' + esc(ibanCompact(bank.iban)) + '</ram:IBANID>' +
       (bank.holder || co.name ? '<ram:AccountName>' + esc(bank.holder || co.name) + '</ram:AccountName>' : '') +
       '</ram:PayeePartyCreditorFinancialAccount>' +
@@ -230,7 +250,8 @@
       p('<ram:BillingSpecifiedPeriod>' + (inv.periodStart ? '<ram:StartDateTime>' + dt(inv.periodStart) + '</ram:StartDateTime>' : '') +
         (inv.periodEnd ? '<ram:EndDateTime>' + dt(inv.periodEnd) + '</ram:EndDateTime>' : '') + '</ram:BillingSpecifiedPeriod>');
     }
-    p('<ram:SpecifiedTradePaymentTerms><ram:Description>' + esc('Zahlbar ohne Abzug bis ' + dateDE(dueDate) + '.') + '</ram:Description><ram:DueDateDateTime>' + dt(dueDate) + '</ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms>');
+    if (credit) p('<ram:SpecifiedTradePaymentTerms><ram:Description>' + esc('Storno der Rechnung ' + inv.refNumber + ' vom ' + dateDE(inv.refDate) + '. Der Betrag wird gutgeschrieben.') + '</ram:Description></ram:SpecifiedTradePaymentTerms>');
+    else p('<ram:SpecifiedTradePaymentTerms><ram:Description>' + esc('Zahlbar ohne Abzug bis ' + dateDE(dueDate) + '.') + '</ram:Description><ram:DueDateDateTime>' + dt(dueDate) + '</ram:DueDateDateTime></ram:SpecifiedTradePaymentTerms>');
     p('<ram:SpecifiedTradeSettlementHeaderMonetarySummation>');
     p('<ram:LineTotalAmount>' + centsStr(r.sumNet) + '</ram:LineTotalAmount>');
     p('<ram:TaxBasisTotalAmount>' + centsStr(r.sumNet) + '</ram:TaxBasisTotalAmount>');
@@ -239,6 +260,9 @@
     if (r.prepaid) p('<ram:TotalPrepaidAmount>' + centsStr(r.prepaid) + '</ram:TotalPrepaidAmount>');
     p('<ram:DuePayableAmount>' + centsStr(r.due) + '</ram:DuePayableAmount>');
     p('</ram:SpecifiedTradeSettlementHeaderMonetarySummation>');
+    // BT-25/26: Bezug auf die stornierte Rechnung
+    if (inv.refNumber) p('<ram:InvoiceReferencedDocument><ram:IssuerAssignedID>' + esc(inv.refNumber) + '</ram:IssuerAssignedID>' +
+      (inv.refDate ? '<ram:FormattedIssueDateTime><qdt:DateTimeString format="102">' + date102(inv.refDate) + '</qdt:DateTimeString></ram:FormattedIssueDateTime>' : '') + '</ram:InvoiceReferencedDocument>');
     p('</ram:ApplicableHeaderTradeSettlement>');
     p('</rsm:SupplyChainTradeTransaction>');
     p('</rsm:CrossIndustryInvoice>');
@@ -279,7 +303,7 @@
     return out;
   }
 
-  function xmpPacket(meta) {
+  function xmpPacket(meta, fx) {
     const x = s => esc(s);
     return `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/">
@@ -303,7 +327,11 @@
 <xmp:ModifyDate>${meta.dateIso}</xmp:ModifyDate>
 <xmp:MetadataDate>${meta.dateIso}</xmp:MetadataDate>
 </rdf:Description>
-<rdf:Description rdf:about="" xmlns:fx="urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#">
+${fx ? FX_XMP : ''}</rdf:RDF>
+</x:xmpmeta>
+<?xpacket end="w"?>`;
+  }
+  const FX_XMP = `<rdf:Description rdf:about="" xmlns:fx="urn:factur-x:pdfa:CrossIndustryDocument:invoice:1p0#">
 <fx:DocumentType>INVOICE</fx:DocumentType>
 <fx:DocumentFileName>factur-x.xml</fx:DocumentFileName>
 <fx:Version>1.0</fx:Version>
@@ -328,10 +356,7 @@
 </rdf:Bag>
 </pdfaExtension:schemas>
 </rdf:Description>
-</rdf:RDF>
-</x:xmpmeta>
-<?xpacket end="w"?>`;
-  }
+`;
 
   function isoWithOffset(d) {
     const pad = n => String(n).padStart(2, '0');
@@ -368,7 +393,9 @@
     opts = opts || {};
     const { PDFDocument, rgb, degrees, PDFName, PDFHexString, PDFString, AFRelationship, StandardFonts } = root.PDFLib;
     const r = calc(inv);
-    const xml = buildXML(inv, co);
+    const kind = inv.docKind || 'invoice';          // invoice | offer | reminder
+    const einv = kind === 'invoice';                // nur Rechnungen sind E-Rechnungen
+    const xml = einv ? buildXML(inv, co) : null;
     const issued = opts.issued ? new Date(opts.issued) : new Date();
 
     const doc = await PDFDocument.create({ updateMetadata: false });
@@ -476,8 +503,9 @@
       return pg;
     }
 
-    const typeName = TYPES[inv.type] || 'Rechnung';
+    const typeName = docTitle(inv);
     const numberShown = opts.draft && !opts.watermark ? '(Entwurf)' : inv.number;
+    const credit = einv && inv.type === '381';
     let pg = newPage();
 
     // Anschriftfeld (DIN 5008 Form B)
@@ -494,14 +522,26 @@
     for (const ln of addr.slice(0, 7)) { text(pg, ln, L, ay, 10, F.reg); ay += 4.4; }
 
     // Informationsblock
-    const info = [
-      [inv.type === '326' ? 'Abschlagsrg.-Nr.' : typeName + ' Nr.', numberShown, true],
+    const info = kind === 'offer' ? [
+      ['Angebot Nr.', numberShown, true],
       ['Datum', dateDE(inv.date)],
+      ['Kunden-Nr.', c.nr],
+      ['Ihr Zeichen', inv.buyerRef],
+      ['Gültig bis', dateDE(inv.validUntil)],
+    ] : kind === 'reminder' ? [
+      ['Datum', dateDE(inv.date)],
+      ['Kunden-Nr.', c.nr],
+      ['Rechnung Nr.', (inv.items || []).map(i => i.number).join(', '), true],
+    ] : [
+      [inv.type === '326' ? 'Abschlagsrg.-Nr.' : credit ? 'Storno-Nr.' : typeName + ' Nr.', numberShown, true],
+      ['Datum', dateDE(inv.date)],
+      ['zur Rechnung', credit ? inv.refNumber + ' vom ' + dateDE(inv.refDate) : ''],
       ['Kunden-Nr.', c.nr],
       ['Ihr Auftrag', inv.orderRef],
       ['Ihr Zeichen', inv.buyerRef],
       [inv.deliveryDate ? 'Leistungsdatum' : 'Leistungszeitraum', inv.deliveryDate ? dateDE(inv.deliveryDate) : periodDE(inv.periodStart, inv.periodEnd)],
-    ].filter(a => a[1]);
+    ];
+    info.splice(0, info.length, ...info.filter(a => a[1]));
     let iy = 54;
     for (const [k, v, b] of info) {
       text(pg, k, 125, iy, 8, F.reg, C.grey);
@@ -512,7 +552,7 @@
 
     // Titel, Betreff, Einleitung
     let y = Math.max(103, iy + 6);
-    text(pg, typeName + ' ' + numberShown, L, y, 15, F.bold, C.purple);
+    text(pg, kind === 'reminder' ? typeName : typeName + ' ' + numberShown, L, y, 15, F.bold, C.purple);
     y += 7.5;
     const subjLines = inv.subject ? wrap(inv.subject, F.bold, 10, (R - L) * MM) : [];
     for (const ln of subjLines) { text(pg, ln, L, y, 10, F.bold); y += 4.5; }
@@ -521,7 +561,42 @@
     for (const ln of introLines) { text(pg, ln, L, y, 10, F.reg); y += 4.5; }
     if (introLines.length) y += 2;
 
+    if (kind === 'reminder') {
+      // Offene Posten
+      const RC = { nr: L, date: L + 40, due: L + 72, amt: R };
+      y += 1;
+      text(pg, 'Rechnung', RC.nr, y, 8, F.bold, C.purple);
+      text(pg, 'vom', RC.date, y, 8, F.bold, C.purple);
+      text(pg, 'fällig seit', RC.due, y, 8, F.bold, C.purple);
+      text(pg, 'offener Betrag', RC.amt, y, 8, F.bold, C.purple, 'right');
+      y += 1.8;
+      pg.drawLine({ start: { x: X(L), y: Y(y) }, end: { x: X(R), y: Y(y) }, thickness: 0.8, color: C.purple });
+      y += 4.6;
+      let total = 0;
+      for (const it of inv.items || []) {
+        text(pg, it.title + ' ' + it.number, RC.nr, y, 9.5, F.reg);
+        text(pg, dateDE(it.date), RC.date, y, 9.5, F.reg);
+        text(pg, dateDE(it.dueDate), RC.due, y, 9.5, F.reg);
+        text(pg, euro(it.amount), RC.amt, y, 9.5, F.reg, C.text, 'right');
+        total += it.amount; y += 5;
+      }
+      if (inv.fee) { text(pg, 'Mahngebühren', RC.nr, y, 9.5, F.reg); text(pg, euro(inv.fee), RC.amt, y, 9.5, F.reg, C.text, 'right'); total += inv.fee; y += 5; }
+      pg.drawLine({ start: { x: X(98), y: Y(y - 3.6) }, end: { x: X(R), y: Y(y - 3.6) }, thickness: 0.5, color: C.text });
+      y += 0.8;
+      text(pg, 'Zu zahlen', 98, y, 10.5, F.bold);
+      text(pg, euro(total), R, y, 10.5, F.bold, C.text, 'right');
+      y += 9;
+      const body = [String(inv.text || '').replace(/\{betrag\}/g, euro(total)).replace(/\{frist\}/g, dateDE(inv.payBy)),
+        'Bitte überweisen Sie ' + euro(total) + ' bis zum ' + dateDE(inv.payBy) + ' auf eines der unten genannten Konten. Verwendungszweck: ' +
+        (inv.items || []).map(i => i.title + ' ' + i.number).join(', ') + '.',
+        'Sollten Sie die Zahlung inzwischen veranlasst haben, betrachten Sie dieses Schreiben bitte als gegenstandslos.',
+        inv.closingText].filter(Boolean).join('\n\n');
+      for (const ln of wrap(body, F.reg, 10, (R - L) * MM)) { ensureR(4.5); text(pg, ln, L, y, 10, F.reg); y += 4.5; }
+    }
+    function ensureR(h) { if (y + h > BOTTOM) { text(pg, 'Fortsetzung auf der nächsten Seite', R, BOTTOM + 2, 7.5, F.reg, C.grey, 'right'); pg = newPage(); y = 56; } }
+
     // Positionstabelle
+    if (kind !== 'reminder') {
     const COL = { pos: L, name: L + 11, nameW: 79, qty: 132, unit: 134, price: 163, total: R };
     function tableHead() {
       y += 1;
@@ -602,19 +677,24 @@
     for (const v of r.vatList) row('zzgl. ' + v.rate + ' % USt. auf ' + euro(v.basis), euro(v.tax));
     pg.drawLine({ start: { x: X(SL), y: Y(y - 3.6) }, end: { x: X(R), y: Y(y - 3.6) }, thickness: 0.5, color: C.text });
     y += 0.8;
-    row(typeName === 'Rechnung' ? 'Rechnungsbetrag' : typeName + 'sbetrag', euro(r.gross), true, 10.5);
+    row(kind === 'offer' ? 'Angebotssumme' : credit ? 'Stornobetrag' : typeName === 'Rechnung' ? 'Rechnungsbetrag' : typeName + 'sbetrag', euro(r.gross), true, 10.5);
     if (r.prepaid) {
       for (const pp of inv.prepayments || []) row('abzgl. ' + (pp.label || 'Abschlagszahlung'), '−' + euro(toCents(pp.amount)).replace('−', ''));
       pg.drawLine({ start: { x: X(SL), y: Y(y - 3.6) }, end: { x: X(R), y: Y(y - 3.6) }, thickness: 0.5, color: C.text });
       pg.drawLine({ start: { x: X(SL), y: Y(y - 3.6) - 1.4 }, end: { x: X(R), y: Y(y - 3.6) - 1.4 }, thickness: 0.5, color: C.text });
       y += 0.8;
-      row('Noch zu zahlen', euro(r.due), true, 10.5);
+      row(credit ? 'Gutschrift' : 'Noch zu zahlen', euro(r.due), true, 10.5);
     }
     y += 4;
 
     // Zahlungs- und Schlusstext
-    const dueDate = inv.dueDate || addDays(inv.date, inv.paymentDays != null ? inv.paymentDays : co.paymentDays);
-    const payText = r.due > 0
+    const dueDate = dueDateOf(inv, co);
+    const payText = kind === 'offer'
+      ? 'Dieses Angebot gilt bis zum ' + dateDE(inv.validUntil) + '. Alle Preise verstehen sich zuzüglich der gesetzlichen Mehrwertsteuer wie oben ausgewiesen.'
+      : credit
+      ? 'Diese Stornorechnung hebt die Rechnung Nr. ' + inv.refNumber + ' vom ' + dateDE(inv.refDate) + ' vollständig auf. ' +
+        (inv.refPaid ? 'Den bereits gezahlten Betrag erstatten wir Ihnen.' : 'Die Rechnung muss nicht bezahlt werden.')
+      : r.due > 0
       ? 'Bitte überweisen Sie ' + euro(r.due) + ' ohne Abzug bis zum ' + dateDE(dueDate) +
         ' auf eines der unten genannten Konten. Verwendungszweck: ' + typeName + ' ' + numberShown + '.'
       : 'Der Betrag ist bereits vollständig beglichen.';
@@ -622,7 +702,8 @@
     for (const ln of wrap(tail, F.reg, 10, (R - L) * MM)) { ensure(4.5); text(pg, ln, L, y, 10, F.reg); y += 4.5; }
     y += 2;
     ensure(4);
-    text(pg, 'Elektronische Rechnung (ZUGFeRD / Factur-X, Profil EN 16931). Die eingebetteten XML-Daten sind maßgeblich.', L, y, 7, F.reg, C.grey);
+    if (einv) text(pg, 'Elektronische Rechnung (ZUGFeRD / Factur-X, Profil EN 16931). Die eingebetteten XML-Daten sind maßgeblich.', L, y, 7, F.reg, C.grey);
+    } // Ende: kein Mahnschreiben
 
     // Seitenzahlen
     if (pages.length > 1) pages.forEach((p2, i) => {
@@ -630,8 +711,9 @@
     });
 
     // ----- PDF/A-3 + Factur-X -----
-    const title = typeName + ' ' + inv.number + ' – ' + co.name;
-    const meta = { title, author: co.name, subject: typeName + ' ' + inv.number + ' an ' + (c.name || ''), producer: 'pdf-lib (Rechnungsprogramm ' + (co.name || '') + ')', creator: 'Rechnungsprogramm ' + (co.name || ''), dateIso: isoWithOffset(issued) };
+    const docNo = kind === 'reminder' ? (inv.items || []).map(i => i.number).join(', ') : inv.number;
+    const title = typeName + ' ' + docNo + ' – ' + co.name;
+    const meta = { title, author: co.name, subject: typeName + ' ' + docNo + ' an ' + (c.name || ''), producer: 'pdf-lib (Rechnungsprogramm ' + (co.name || '') + ')', creator: 'Rechnungsprogramm ' + (co.name || ''), dateIso: isoWithOffset(issued) };
     doc.setTitle(meta.title);
     doc.setAuthor(meta.author);
     doc.setSubject(meta.subject);
@@ -642,16 +724,18 @@
     info2.set(PDFName.of('CreationDate'), PDFString.of(pdfDate(issued)));
     info2.set(PDFName.of('ModDate'), PDFString.of(pdfDate(issued)));
 
-    const xmlBytes = new TextEncoder().encode(xml);
-    await doc.attach(xmlBytes, 'factur-x.xml', {
-      mimeType: 'text/xml',
-      description: 'Factur-X/ZUGFeRD Rechnungsdaten',
-      creationDate: issued,
-      modificationDate: issued,
-      afRelationship: AFRelationship.Alternative,
-    });
+    if (einv) {
+      const xmlBytes = new TextEncoder().encode(xml);
+      await doc.attach(xmlBytes, 'factur-x.xml', {
+        mimeType: 'text/xml',
+        description: 'Factur-X/ZUGFeRD Rechnungsdaten',
+        creationDate: issued,
+        modificationDate: issued,
+        afRelationship: AFRelationship.Alternative,
+      });
+    }
 
-    const xmpBytes = new TextEncoder().encode(xmpPacket(meta));
+    const xmpBytes = new TextEncoder().encode(xmpPacket(meta, einv));
     const metaStream = doc.context.stream(xmpBytes, { Type: 'Metadata', Subtype: 'XML', Length: xmpBytes.length });
     doc.catalog.set(PDFName.of('Metadata'), doc.context.register(metaStream));
 
@@ -667,14 +751,15 @@
     doc.catalog.set(PDFName.of('OutputIntents'), doc.context.obj([oi]));
     doc.catalog.set(PDFName.of('MarkInfo'), doc.context.obj({ Marked: false }));
 
-    const id = await md5ish(inv.number + '|' + meta.dateIso + '|' + co.name);
+    // Rechnungen: unveränderte Formel, damit festgeschriebene Rechnungen byte-gleich neu erzeugt werden
+    const id = await md5ish(einv ? inv.number + '|' + meta.dateIso + '|' + co.name : kind + '|' + docNo + '|' + (inv.level || '') + '|' + meta.dateIso + '|' + co.name);
     doc.context.trailerInfo.ID = doc.context.obj([PDFHexString.of(id), PDFHexString.of(id)]);
 
     const bytes = await doc.save({ useObjectStreams: false, addDefaultPage: false, updateFieldAppearances: false });
     return { bytes, xml };
   }
 
-  const API = { calc, check, buildXML, buildPDF, euro, num, dateDE, addDays, periodDE, ibanValid, ibanCompact, toCents, UNITS, TYPES };
+  const API = { calc, check, buildXML, buildPDF, euro, num, dateDE, addDays, periodDE, ibanValid, ibanCompact, toCents, UNITS, TYPES, REMINDER_TITLES, docTitle, dueDateOf, nextNo };
   root.RBCore = API;
   if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -100,3 +100,82 @@ test('E-Mail-Link für den Helfer', () => {
   assert.strictEqual(j.subject, 'Rechnung 1 – Ä');
   assert.strictEqual(j.file, 'C:\\R\\2026\\Rechnung_1.pdf');
 });
+
+// ---------- Angebote, Storno, Mahnungen, Auswertung, Export
+const O = require('../src/renderer/office.js');
+const { docs } = require('./gen-docs.js');
+
+test('Nummern hochzählen', () => {
+  assert.strictEqual(core.nextNo('1009'), '1010');
+  assert.strictEqual(core.nextNo('A-1001'), 'A-1002');
+  assert.strictEqual(core.nextNo('R26-099'), 'R26-100');
+  assert.strictEqual(core.nextNo('2026/0099'), '2026/0100');
+  assert.strictEqual(core.nextNo('X'), 'X-1');
+});
+
+test('Stornorechnung: Typ 381 mit Bezug, ohne Zahlungsaufforderung', () => {
+  const x = core.buildXML(docs.Stornorechnung, co);
+  assert.ok(x.includes('<ram:TypeCode>381</ram:TypeCode>'));
+  assert.ok(x.includes('<ram:InvoiceReferencedDocument><ram:IssuerAssignedID>1000</ram:IssuerAssignedID>'));
+  assert.ok(x.includes('<qdt:DateTimeString format="102">20261126</qdt:DateTimeString>'));
+  assert.ok(!x.includes('SpecifiedTradeSettlementPaymentMeans'));
+  assert.ok(!x.includes('DueDateDateTime'));
+  assert.deepStrictEqual(core.check(docs.Stornorechnung, co), []);
+  assert.ok(core.check(Object.assign({}, docs.Stornorechnung, { refNumber: '' }), co).some(m => m.includes('Bezug')));
+});
+
+test('Angebot und Mahnung: PDF/A ohne E-Rechnungs-Anhang', async () => {
+  for (const d of [docs.Angebot, docs.Mahnung]) {
+    const { bytes, xml } = await core.buildPDF(d, co, assets, { issued: new Date('2026-12-20T10:00:00+01:00') });
+    const s = Buffer.from(bytes).toString('latin1');
+    assert.strictEqual(xml, null);
+    assert.ok(s.includes('GTS_PDFA1') && s.includes('<pdfaid:part>3</pdfaid:part>'));
+    assert.ok(!s.includes('factur-x.xml') && !s.includes('/EmbeddedFiles'));
+  }
+  assert.strictEqual(core.docTitle(docs.Mahnung), '1. Mahnung');
+  assert.strictEqual(core.docTitle({ docKind: 'reminder', level: 1 }), 'Zahlungserinnerung');
+});
+
+test('Rechnungen bleiben beim erneuten Erzeugen byte-gleich', async () => {
+  const opt = { issued: new Date('2026-11-26T10:00:00+01:00') };
+  const a = await core.buildPDF(inv, co, assets, opt), b = await core.buildPDF(inv, co, assets, opt);
+  assert.ok(Buffer.from(a.bytes).equals(Buffer.from(b.bytes)));
+});
+
+test('Umsatz: Abschläge nicht doppelt, Storno abgezogen', () => {
+  const fin = x => Object.assign({ status: 'final', customer: { name: 'K' } }, x);
+  const line = n => [{ qty: 1, price: n, vat: 19 }];
+  const list = [
+    fin({ id: 'a', type: '326', number: '1', date: '2026-03-10', lines: line(1000) }),                                          // Abschlag 1.000 netto
+    fin({ id: 's', type: '380', number: '2', date: '2026-04-10', lines: line(3000), prepayments: [{ amount: 1190 }], paidAt: '2026-04-20' }), // Schluss 3.000, abzgl. 1.190 brutto
+    fin({ id: 'x', type: '380', number: '3', date: '2026-04-15', lines: line(500), cancelled: true }),
+    fin({ id: 'y', type: '381', number: '4', date: '2026-04-16', lines: line(500), refNumber: '3', refDate: '2026-04-15' }),
+    fin({ id: 'o', type: '380', number: '5', date: '2026-05-01', lines: line(200), paymentDays: 14 }),
+    { status: 'draft', type: '380', date: '2026-05-02', lines: line(999) },
+  ];
+  const sm = O.summary(list, '2026', { paymentDays: 14 }, '2026-12-01');
+  assert.strictEqual(sm.net, 100000 + 200000 + 50000 - 50000 + 20000); // 3.200 € netto
+  assert.strictEqual(sm.months[3], 200000);                           // April: 2.000 + 500 − 500
+  assert.strictEqual(sm.openN, 2);                                     // Abschlag + Nr. 5 (Storno/stornierte/bezahlte nicht)
+  assert.strictEqual(sm.lateN, 2);
+  const c = O.csv(O.inPeriod(list, '2026-04-01', '2026-04-30'), {}, i => i.number + '.pdf');
+  const rows = c.replace('\uFEFF', '').trim().split('\r\n');
+  assert.strictEqual(rows.length, 4);
+  assert.ok(rows[0].startsWith('Belegart;Nummer;Datum'));
+  assert.ok(rows[3].startsWith('Stornorechnung;4;16.04.2026') && rows[3].includes(';-500,00;-95,00;-595,00;'));
+  assert.deepStrictEqual(O.period('quarter', 2026, 1), { from: '2026-01-01', to: '2026-03-31', label: '2026-Q1' });
+  assert.strictEqual(O.period('month', 2024, 2).to, '2024-02-29');
+});
+
+test('ZIP-Datei ist gültig aufgebaut', () => {
+  assert.strictEqual(O.crc32(new TextEncoder().encode('123456789')), 0xCBF43926);
+  const z = O.zip([{ name: 'Rechnungsliste.csv', data: 'a;b' }, { name: 'Rechnungen/Rechnung_1_Müller.pdf', data: new Uint8Array([1, 2, 3]) }], new Date(2026, 11, 22, 10, 0, 0));
+  const v = new DataView(z.buffer);
+  assert.strictEqual(v.getUint32(0, true), 0x04034b50);
+  const end = z.length - 22;
+  assert.strictEqual(v.getUint32(end, true), 0x06054b50);
+  assert.strictEqual(v.getUint16(end + 10, true), 2);
+  const cd = v.getUint32(end + 16, true);
+  assert.strictEqual(v.getUint32(cd, true), 0x02014b50);
+  assert.ok(Buffer.from(z).toString('utf8').includes('Rechnungen/Rechnung_1_Müller.pdf'));
+});

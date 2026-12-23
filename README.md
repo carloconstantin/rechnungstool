@@ -10,19 +10,25 @@ Das Repo enthält **keine Betriebsdaten**. Firma, Bank, Logo, Briefbogen, Leistu
 - PDF/A-3 im Briefbogen-Layout mit eingebetteter `factur-x.xml` (EN 16931), geprüft gegen XSD und Schematron
 - Alles liegt in **einem Ordner** (Standard: `Dokumente\Rechnungen`): PDFs nach Jahr, Daten + tägliche Sicherung in `Daten\`
 - „Per E-Mail senden“ öffnet im Standard-E-Mail-Programm (Thunderbird, Outlook …) einen Entwurf mit der Rechnung im Anhang (Simple MAPI)
+- **Angebote** (Kostenvoranschläge) mit eigener Nummer (`A-1001` …) und Gültigkeit; mit einem Klick wird daraus die Rechnung
+- **Stornorechnung** als echte E-Rechnung (Typ 381) mit Bezug auf die ursprüngliche Rechnung; danach „Korrigierte Rechnung schreiben“
+- **Mahnwesen**: überfällige Rechnungen auf der Startseite, Zahlungserinnerung → 1. Mahnung → 2. Mahnung als Brief (PDF) mit Frist und optionaler Gebühr
+- **Übersicht**: Umsatz pro Monat (Abschläge nicht doppelt, Stornos abgezogen), offene und überfällige Beträge, beste Kunden, Angebotsquote
+- **Export für den Steuerberater**: Monat/Quartal/Jahr als ZIP mit allen E-Rechnungs-PDFs und Rechnungsliste (CSV für Excel), direkt per E-Mail
 
 ## Aufbau
 
 | Pfad | Inhalt |
 |---|---|
-| `src/renderer/core.js` | Rechenkern, EN16931-XML (CII), PDF/A-3 mit Briefbogen (pdf-lib) |
+| `src/renderer/core.js` | Rechenkern, EN16931-XML (CII), PDF/A-3 mit Briefbogen (pdf-lib): Rechnung, Abschlag, Storno (E-Rechnung), Angebot, Mahnung (nur PDF/A) |
+| `src/renderer/office.js` | Umsatzauswertung, offene Posten, Rechnungsliste (CSV), ZIP-Export |
 | `src/renderer/app.js` | Oberfläche (Assistent, Listen, Kunden, Einstellungen); läuft als Programm (`window.native`) oder im Browser |
 | `src/renderer/defaults.js` | Neutrale Startdaten, Fußzeile, Import/Export der Firmendaten-Datei |
 | `src/renderer/template.html` | HTML/CSS; `scripts/build-renderer.js` bettet alles zu `dist-renderer/index.html` ein |
 | `electron/main.js` | Hauptprozess: Ordner, Dateien, E-Mail, Ziehen, `--smoke-test` |
 | `electron/files.js` | Dateizugriff ohne Electron (getestet), Pfade bleiben im Rechnungsordner |
 | `electron/mail.ps1` | E-Mail-Entwurf mit Anhang über Simple MAPI (wird als Ressource mitgeliefert) |
-| `test/` | Unit-Tests, Musterrechnung (fiktive Firma aus `test/fixtures/`), Validator, UI-Tests (Playwright) |
+| `test/` | Unit-Tests, Musterrechnung + Musterdokumente (`gen-docs.js`: Storno, Angebot, Mahnung), Validator, UI-Tests (Playwright) |
 | `.github/workflows/build.yml` | Tests inkl. veraPDF → MSI auf Windows bauen → Upgrade von der letzten Version testen → still installieren → Selbsttest → deinstallieren → Release |
 
 ## Entwickeln

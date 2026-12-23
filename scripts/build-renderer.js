@@ -20,6 +20,7 @@ const parts = {
   ASSETS: assets + 'window.RBVersion=' + JSON.stringify(version) + ';',
   DEFAULTS: fs.readFileSync(R('src/renderer/defaults.js'), 'utf8'),
   CORE: fs.readFileSync(R('src/renderer/core.js'), 'utf8'),
+  OFFICE: fs.readFileSync(R('src/renderer/office.js'), 'utf8'),
   APP: fs.readFileSync(R('src/renderer/app.js'), 'utf8'),
 };
 let html = fs.readFileSync(R('src/renderer/template.html'), 'utf8');

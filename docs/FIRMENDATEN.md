@@ -61,6 +61,14 @@ Beim Einlesen gilt:
 | `paymentDays` | Zahl | nein | `14` | Standard-Zahlungsziel in Tagen |
 | `nextNumber` | Text | nein | `"1001"` | nächste Rechnungsnummer (nur Ziffern → wird hochgezählt) |
 | `closingText` | Text | nein | `"Vielen Dank …\n\nMit freundlichen Grüßen"` | Text am Ende jeder Rechnung; `\n` = neue Zeile |
+| `nextOfferNumber` | Text | nein | `"A-1001"` | nächste Angebotsnummer (letzte Ziffernfolge wird hochgezählt) |
+| `offerDays` | Zahl | nein | `30` | Angebot gültig (Tage) |
+| `offerIntroText` / `offerClosingText` | Text | nein | | Text vor den Leistungen / am Ende eines Angebots |
+| `reminderDays` | Zahl | nein | `7` | neue Zahlungsfrist in Mahnungen (Tage) |
+| `reminderFees` | Liste aus 3 Zahlen | nein | `[0, 0, 0]` | Gebühr in Euro für Zahlungserinnerung, 1. und 2. Mahnung |
+| `reminderTexts` | Liste aus 3 Texten | nein | | Mahntext je Stufe (nach „Sehr geehrte Damen und Herren,“) |
+| `reminderClosingText` | Text | nein | `"Mit freundlichen Grüßen"` | Gruß unter Mahnungen |
+| `accountantEmail` | Text | nein | | E-Mail des Steuerberaters für den Export |
 | `header1`, `header2` | Text | nein | `"Malerarbeiten \| Tapezierarbeiten"` | Leistungszeilen oben links im Briefbogen, Einträge mit `\|` trennen |
 | `barText` | Text | nein | `"Muster Malerbetrieb"` | senkrechter Text im Farbbalken rechts |
 | `showBar` | `true` / `false` / `null` | nein | `true` | Farbbalken rechts; `null` = automatisch, sobald `barText` gesetzt ist |

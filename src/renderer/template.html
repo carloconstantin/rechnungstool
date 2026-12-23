@@ -84,7 +84,7 @@ textarea{resize:vertical}
 .tiles.small{grid-template-columns:repeat(3,1fr)}
 .tiles.small .tile{grid-column:auto;min-height:110px}
 .tiles.small .tile.primary .t{font-size:1.2rem}
-.olist .orow{display:grid;grid-template-columns:1fr auto auto auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.olist .orow{display:grid;grid-template-columns:1fr;grid-auto-flow:column;grid-auto-columns:auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .amt{font-weight:700;font-size:1.05rem;text-align:right;white-space:nowrap}
 /* Assistent */
 .wiz-head{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 12px}
@@ -170,6 +170,28 @@ textarea{resize:vertical}
 .more summary{list-style:none;cursor:pointer;border:2px solid #c3bdd6;border-radius:12px;padding:6px 14px;font-weight:700}
 .more>div{position:absolute;right:0;top:110%;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.15);padding:8px 10px;z-index:20;width:280px;display:flex;flex-direction:column;align-items:flex-start}
 @media(max-width:860px){.irow{grid-template-columns:60px 1fr}.irow .amt{text-align:left}.ibtn{grid-column:1/3;justify-content:flex-start}}
+.irow.storno{background:#fbf7f7}
+.btn.warnb{background:#fff1c7;border-color:#e6c25a;color:#7a5a00}
+.btn.warnb:hover{filter:brightness(.97)}
+.okbox{background:var(--okl);border:2px solid #b9dfc4;border-radius:12px;padding:12px 16px;margin-top:12px}
+label.inline{display:flex;gap:8px;align-items:center;font-weight:600}
+label.inline select{width:auto}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:16px}
+.kpi{display:flex;flex-direction:column;gap:4px;margin:0}
+.kpi span{color:var(--m);font-weight:600}.kpi b{font-size:1.6rem}.kpi small{color:var(--m)}
+.kpi.bad b{color:var(--bad)}
+@media(max-width:1000px){.kpis{grid-template-columns:1fr 1fr}}
+.bars{display:grid;grid-template-columns:repeat(12,1fr);gap:8px;align-items:end;height:220px;padding-top:6px}
+.bar{display:flex;flex-direction:column;align-items:center;height:100%}
+.bar .bv{font-size:.7rem;color:var(--m);white-space:nowrap;min-height:1.1em}
+.bar .bt{flex:1;width:100%;display:flex;align-items:flex-end}
+.bar .bf{width:100%;background:var(--p);border-radius:6px 6px 0 0;min-height:2px}
+.bar .bf.neg{background:var(--bad)}
+.bar .bl{font-size:.8rem;margin-top:4px;color:var(--m)}
+.tbl{width:100%;border-collapse:collapse}.tbl td{padding:6px 4px;border-bottom:1px solid var(--line)}.tbl td.num{text-align:right;font-weight:700}
+.remset{display:grid;grid-template-columns:160px 140px 1fr;gap:12px;align-items:start;margin-bottom:10px}
+.remset b{padding-top:28px}
+@media(max-width:860px){.remset{grid-template-columns:1fr}.remset b{padding-top:0}}
 .cattab .catrow{display:grid;grid-template-columns:150px 1fr 110px 140px 44px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .cattab .catrow input,.cattab .catrow select{margin:0;padding:8px 10px}
 .cattab .catrow textarea{grid-column:2/5;margin:0;padding:6px 10px;font-size:.85rem}
@@ -211,8 +233,10 @@ textarea{resize:vertical}
   <button id="brand"><b id="brandName">Rechnungen</b><small>Rechnungen · E-Rechnung</small></button>
   <nav>
     <button data-v="home">⌂ Start</button>
+    <button data-v="offers">Angebote</button>
     <button data-v="invoices">Rechnungen</button>
     <button data-v="customers">Kunden</button>
+    <button data-v="reports">Übersicht</button>
     <button data-v="settings">⚙ Einstellungen</button>
   </nav>
   <div id="status"></div>
@@ -223,6 +247,7 @@ textarea{resize:vertical}
 <script>/*ASSETS*/</script>
 <script>/*DEFAULTS*/</script>
 <script>/*CORE*/</script>
+<script>/*OFFICE*/</script>
 <script>/*APP*/</script>
 </body>
 </html>

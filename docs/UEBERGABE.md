@@ -1,6 +1,6 @@
 # Übergabe / Stand
 
-Stand: 22.12.2026 · Version 1.0.1 (neutral, Firmendaten per Datei)
+Stand: 23.12.2026 · Version 1.0.1 + Angebote, Storno, Mahnwesen, Übersicht/Export (noch nicht veröffentlicht)
 
 ## Was das Programm macht
 
@@ -13,10 +13,19 @@ Das Repo ist neutral: Betriebsdaten kommen ausschließlich aus einer Firmendaten
 1. Browser-Version (einzelne HTML-Datei) mit File System Access API – funktioniert, aber: Ordner-Erlaubnis beim Start, kein E-Mail-Anhang möglich, Ordner-Verschieben problematisch.
 2. Deshalb Windows-Programm (Electron). Die Oberfläche ist dieselbe; `app.js` erkennt über `window.native`, ob es als Programm läuft. Die Browser-Version funktioniert weiterhin (für Tests und als Notlösung).
 
+## Funktionen seit 1.0.1
+
+- **Angebote** (`S.offers`, Ansicht „Angebote“): gleicher Assistent wie Rechnungen (Schritt 2: Angebotsdatum, gültig bis, Einleitung; kein Abschlag/Zahlungsziel). Nummer `company.nextOfferNumber` (Standard `A-1001`, `C.nextNo()` zählt die letzte Ziffernfolge hoch). PDF ohne E-Rechnung unter `Angebote\JJJJ\`. „→ Rechnung daraus machen“ legt einen Rechnungsentwurf mit den Leistungen an (Einleitung „Gemäß unserem Angebot Nr. …“, `offerRef`), Angebot gilt dann als angenommen. Status: offen / abgelaufen / angenommen / abgelehnt.
+- **Stornorechnung**: Rechnungen › ⋯ › „Stornieren“. Erzeugt Typ 381 mit nächster Rechnungsnummer, `InvoiceReferencedDocument` (BT-25/26), ohne Zahlungsmittel, Zahlungsbedingung „wird gutgeschrieben“. Original bekommt `cancelled` + `cancelledBy`. Danach „Korrigierte Rechnung schreiben“ (Kopie als Entwurf). Alte Rechnungen mit `cancelled` ohne Storno (früherer Vermerk) bleiben so.
+- **Mahnwesen**: Rechnung überfällig = offen und Fälligkeit (`C.dueDateOf`) vorbei. Startseite zeigt den Knopf für die nächste Stufe (Zahlungserinnerung → 1. Mahnung → 2. Mahnung), sobald die Frist der letzten Stufe abgelaufen ist; von Hand jederzeit über Rechnungen › ⋯. Gespeichert als `invoice.reminders[] = {level, date, payBy, fee, text, closingText, issuedAt}` (Text wird beim Erstellen festgehalten → PDF bleibt gleich). PDF unter `Mahnungen\JJJJ\`. Einstellungen: Frist, Gebühr und Text je Stufe (`reminderDays`, `reminderFees`, `reminderTexts`, `reminderClosingText`). Gebühren standardmäßig 0 €.
+- **Übersicht** (`office.js`): Umsatz netto je Jahr/Monat. Schlussrechnungen zählen ohne den Nettoanteil der verrechneten Abschläge (die zählen als Abschlagsrechnung), Stornos negativ. Offen/überfällig, beste Kunden, Angebotsquote.
+- **Export für den Steuerberater**: Monat/Quartal/Jahr → `Export\Steuerberater_<Zeitraum>.zip` mit `Rechnungen\*.pdf` (E-Rechnungen, neu erzeugt = byte-gleich) und `Rechnungsliste_<Zeitraum>.csv` (Semikolon, UTF-8 mit BOM, Storno negativ). „An den Steuerberater senden“ öffnet die E-Mail mit der ZIP im Anhang (`company.accountantEmail`). Kein DATEV-Buchungsstapel (EXTF) – DATEV liest die ZUGFeRD-PDFs direkt.
+
 ## Daten
 
 - Rechnungsordner (Standard `Dokumente\Rechnungen`, OneDrive-Umleitung wird von Windows aufgelöst):
-  - `2026\Rechnung_1001_Kunde.pdf` – fertige Rechnungen (PDF/A-3 + factur-x.xml)
+  - `2026\Rechnung_1001_Kunde.pdf` – fertige Rechnungen (PDF/A-3 + factur-x.xml), ebenso `Abschlagsrechnung_…`, `Stornorechnung_…`
+  - `Angebote\2026\Angebot_A-1001_Kunde.pdf`, `Mahnungen\2026\1-Mahnung_zu_1001_2026-12-23.pdf`, `Export\Steuerberater_2026-11.zip`
   - `Daten\Rechnungsprogramm-Daten.json` – Kunden, Rechnungen, Einstellungen, Katalog
   - `Daten\Sicherungen\Daten_JJJJ-MM-TT.json` – eine Kopie pro Tag
 - `%APPDATA%\Rechnungstool\config.json` – nur der Pfad zum Rechnungsordner
@@ -57,10 +66,15 @@ pip install factur-x saxonche lxml pikepdf fonttools playwright && python -m pla
 git clone --depth 1 https://github.com/ConnectingEurope/eInvoicing-EN16931.git /tmp/en16931
 EN16931_DIR=/tmp/en16931 python test/validate.py out/Musterrechnung.pdf
 bash scripts/verapdf.sh out/Musterrechnung.pdf   # braucht Docker
-python test/ui/wizard_test.py && python test/ui/folder_moved_test.py && python test/ui/native_mock_test.py
+node test/gen-docs.js out && python test/validate.py out/Stornorechnung.pdf
+python test/ui/wizard_test.py && python test/ui/folder_moved_test.py && python test/ui/native_mock_test.py && python test/ui/features_test.py
+# Windows-Konsole: vorher $env:PYTHONIOENCODING='utf-8' setzen (sonst Fehler bei ✔ in der Ausgabe)
 ```
 
 ## Offene Punkte / noch nicht auf echtem Windows erprobt
+
+- Neue Funktionen (Angebote, Storno, Mahnungen, Export) am echten PC durchklicken, besonders „An den Steuerberater senden“ (ZIP per MAPI)
+- Optional: DATEV-Buchungsstapel (EXTF), Verzugszinsen in Mahnungen, mehrere Rechnungen in einer Mahnung
 
 - E-Mail-Entwurf mit Anhang in Thunderbird (MAPI) – muss am echten PC getestet werden
 - Ziehen der Rechnung aus dem Programm in Thunderbird (Rückfall)

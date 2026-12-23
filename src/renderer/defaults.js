@@ -26,12 +26,29 @@
       paymentDays: 14,
       nextNumber: '1',
       closingText: 'Vielen Dank für Ihren Auftrag.\n\nMit freundlichen Grüßen',
+      // Angebote
+      nextOfferNumber: 'A-1001',
+      offerDays: 30,
+      offerIntroText: 'Vielen Dank für Ihre Anfrage. Gerne bieten wir Ihnen folgende Leistungen an:',
+      offerClosingText: 'Wir würden uns freuen, den Auftrag für Sie ausführen zu dürfen.\n\nMit freundlichen Grüßen',
+      // Mahnwesen: Frist in Tagen, Gebühr in Euro und Text je Stufe (Zahlungserinnerung, 1. Mahnung, 2. Mahnung)
+      reminderDays: 7,
+      reminderFees: [0, 0, 0],
+      reminderTexts: [
+        'sicher ist es Ihrer Aufmerksamkeit entgangen: Für die unten genannte Rechnung konnten wir noch keinen Zahlungseingang feststellen.',
+        'leider haben wir auf unsere Zahlungserinnerung bisher keinen Zahlungseingang feststellen können. Wir bitten Sie, den offenen Betrag nun umgehend zu überweisen.',
+        'trotz Zahlungserinnerung und Mahnung ist die unten genannte Rechnung weiterhin offen. Bitte überweisen Sie den Betrag bis zur genannten Frist. Andernfalls müssen wir weitere Schritte einleiten.',
+      ],
+      reminderClosingText: 'Mit freundlichen Grüßen',
+      // Steuerberater (für den Export)
+      accountantEmail: '',
       colorPrimary: '#2F4A6D',
       colorAccent: '#E0B12B',
       logo: null,             // Bild als data:-URL (PNG oder JPG)
     },
     customers: [],
     invoices: [],
+    offers: [],
     catalog: [
       { id: 'c1', group: 'Arbeit', name: 'Arbeitszeit', unit: 'HUR', price: '', desc: '' },
       { id: 'c2', group: 'Material', name: 'Material', unit: 'LS', price: '', desc: '' },
@@ -70,6 +87,12 @@
     if (finals.length && state.company && state.company.nextNumber) {
       const cur = parseInt(state.company.nextNumber, 10), neu = parseInt(co.nextNumber, 10);
       if (!(neu > cur)) co.nextNumber = state.company.nextNumber;
+    }
+    // Angebotsnummer ebenso schützen
+    const finalOffers = (state.offers || []).filter(o => o.status === 'final');
+    if (finalOffers.length && state.company && state.company.nextOfferNumber && co.nextOfferNumber) {
+      const num = s => parseInt(String(s).replace(/^\D+/, ''), 10);
+      if (!(num(co.nextOfferNumber) > num(state.company.nextOfferNumber))) co.nextOfferNumber = state.company.nextOfferNumber;
     }
     state.company = Object.assign({}, state.company || {}, co);
     let cat = 0, cust = 0;

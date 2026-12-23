@@ -38,11 +38,18 @@ jobs:
         run: python test/validate.py out/Musterrechnung.pdf
       - name: PDF/A-3b vollständig prüfen (veraPDF)
         run: bash scripts/verapdf.sh out/Musterrechnung.pdf
-      - name: Oberfläche testen (Browser-Modus, Ordner verschoben, Windows-Modus nachgebildet)
+      - name: Stornorechnung, Angebot, Mahnung erzeugen und prüfen
+        env: { EN16931_DIR: '${{ runner.temp }}/en16931' }
+        run: |
+          node test/gen-docs.js out
+          python test/validate.py out/Stornorechnung.pdf
+          for f in Stornorechnung Angebot Mahnung; do bash scripts/verapdf.sh out/$f.pdf; done
+      - name: Oberfläche testen (Browser-Modus, Ordner verschoben, Windows-Modus nachgebildet, Angebote/Mahnungen/Storno/Export)
         run: |
           python test/ui/wizard_test.py
           python test/ui/folder_moved_test.py
           python test/ui/native_mock_test.py
+          python test/ui/features_test.py
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: test-ergebnisse, path: out/, if-no-files-found: ignore }
